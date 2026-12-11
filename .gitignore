@@ -1,0 +1,30 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# --- Secrets: NEVER commit API keys ---
+.env
+
+# --- Data & models (versioned with DVC, not git — Phase 1) ---
+data/raw/
+data/processed/
+*.pt
+*.onnx
+
+# --- Generated at runtime ---
+runs/
+mlruns/
+logs/
+review_queue/
+kb/chroma/
+
+# --- Tools ---
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tomato-agent"
+version = "0.1.0"
+description = "Agentic tomato disease diagnosis: YOLO perception + MCP tools + LLM ReAct agent"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp[cli]>=1.9,<2",      # FastMCP API (renamed in mcp 2.x)
+    "ultralytics>=8.3",      # YOLO11
+    "chromadb>=1.0",         # vector database for the RAG knowledge base
+    "openai>=1.40",          # OpenAI-compatible client, used for Groq / Gemini
+    "python-dotenv>=1.0",    # loads API keys from .env
+    "pyyaml>=6.0",           # config files
+    "requests>=2.31",        # weather API
+    "pillow>=10",            # image validation
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7"]
+train = ["mlflow>=2.14"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]   # errors, pyflakes, import order, bugbear, modern syntax
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
