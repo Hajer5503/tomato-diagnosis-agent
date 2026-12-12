@@ -1,0 +1,11 @@
+# Smoke test: 1 tiny epoch on CPU to check the whole pipeline (data -> training -> MLflow)
+# in a few minutes, before spending GPU time on Colab. The scores will be very low: that's expected.
+
+data: data/processed/tomato/data.yaml
+model: yolo11n.pt      # smallest model
+epochs: 1
+imgsz: 320             # small images: fast on CPU
+batch: 8
+patience: 1
+seed: 42
+augment: {}            # YOLO defaults

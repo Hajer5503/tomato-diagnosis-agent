@@ -4,7 +4,7 @@ Usage (from the project root):
     python -m tomato_agent.data.prepare_dataset --src data/raw/plantdoc --out data/processed/tomato
 
 Output:
-    data/processed/tomato/images/{train,val}/*.jpg
+    data/processed/tomato/images/{train,val}/*.jpg|png  exact copies of the originals
     data/processed/tomato/labels/{train,val}/*.txt   one line per box: class cx cy w h  (normalised 0-1)
     data/processed/tomato/data.yaml                  dataset description read by YOLO
     data/processed/tomato/stats.json                 number of images / boxes per class
@@ -23,6 +23,8 @@ from tomato_agent.classes import CLASS_NAMES, PLANTDOC_TO_CANONICAL
 from tomato_agent.data.download_plantdoc import safe_filename
 
 MIN_BOX_PIXELS = 2  # boxes thinner than this are annotation errors
+EXIF_ORIENTATION = 0x0112  # EXIF tag telling viewers to rotate the photo (1 = no rotation)
+FORMAT_TO_EXT = {"JPEG": ".jpg", "PNG": ".png"}
 
 
 def csv_box_to_yolo(row: dict, real_w: int, real_h: int) -> tuple[float, float, float, float] | None:
@@ -65,17 +67,36 @@ def convert_split(src: Path, csv_name: str, img_dir: str, out: Path, split: str)
     (out / "images" / split).mkdir(parents=True, exist_ok=True)
     (out / "labels" / split).mkdir(parents=True, exist_ok=True)
 
-    box_counts, skipped_images, dropped_boxes, n_images = Counter(), 0, 0, 0
+    box_counts, skipped_images, skipped_rotated, dropped_boxes, n_images = Counter(), 0, 0, 0, 0
     for i, (fname, boxes) in enumerate(sorted(annotations.items())):
         stem = f"{split}_{i:04d}"
+        src_path = src / img_dir / safe_filename(fname)
         try:
-            with Image.open(src / img_dir / safe_filename(fname)) as im:
+            with Image.open(src_path) as im:
                 real_w, real_h = im.size
-                im.convert("RGB").save(out / "images" / split / f"{stem}.jpg", quality=95)
+                img_format = im.format
+                orientation = im.getexif().get(EXIF_ORIENTATION, 1)
         except (OSError, SyntaxError) as e:  # missing or corrupted image
             print(f"  skip {fname}: {e}")
             skipped_images += 1
             continue
+        if orientation not in (0, 1):
+            # Rotated phone photos: PlantDoc annotated some in raw orientation and some
+            # in displayed orientation, so their boxes cannot be trusted -> excluded.
+            skipped_rotated += 1
+            continue
+        if img_format not in FORMAT_TO_EXT:
+            print(f"  skip {fname}: unsupported format {img_format}")
+            skipped_images += 1
+            continue
+        if img_format == "JPEG" and not src_path.read_bytes().endswith(b"\xff\xd9"):
+            # Truncated JPEG: YOLO would "repair" it by rewriting the file during training,
+            # silently changing a DVC-tracked file -> excluded instead.
+            print(f"  skip {fname}: truncated JPEG")
+            skipped_images += 1
+            continue
+        # Byte-for-byte copy (no re-encoding): lossless and identical on every machine.
+        shutil.copyfile(src_path, out / "images" / split / f"{stem}{FORMAT_TO_EXT[img_format]}")
 
         lines = []
         for cls_id, row in boxes:
@@ -89,19 +110,24 @@ def convert_split(src: Path, csv_name: str, img_dir: str, out: Path, split: str)
         n_images += 1
 
     print(f"{split}: {n_images} images, {sum(box_counts.values())} boxes "
-          f"({skipped_images} images skipped, {dropped_boxes} boxes dropped)")
+          f"({skipped_images} unreadable, {skipped_rotated} rotated excluded, {dropped_boxes} boxes dropped)")
     return {
         "images": n_images,
         "boxes": sum(box_counts.values()),
         "skipped_images": skipped_images,
+        "skipped_rotated_images": skipped_rotated,
         "dropped_boxes": dropped_boxes,
         "boxes_per_class": {c: box_counts.get(c, 0) for c in CLASS_NAMES},
     }
 
 
 def write_data_yaml(out: Path) -> None:
-    """data.yaml tells YOLO where the images are and what each class id means."""
-    lines = [f"path: {out.resolve().as_posix()}", "train: images/train", "val: images/val", "names:"]
+    """data.yaml tells YOLO where the images are and what each class id means.
+
+    No 'path:' line on purpose: YOLO then uses the folder containing data.yaml,
+    so the file is identical on every machine (Windows, Colab, CI).
+    """
+    lines = ["train: images/train", "val: images/val", "names:"]
     lines += [f"  {i}: {name}" for i, name in enumerate(CLASS_NAMES)]
     (out / "data.yaml").write_text("\n".join(lines) + "\n")
 

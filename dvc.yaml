@@ -1,0 +1,23 @@
+stages:
+  download:
+    cmd: python -m tomato_agent.data.download_plantdoc
+    deps:
+      - src/tomato_agent/data/download_plantdoc.py
+    outs:
+      - data/raw/plantdoc:
+          cache: false        # public dataset, re-downloadable: no need to store a copy
+
+  prepare:
+    cmd: python -m tomato_agent.data.prepare_dataset
+    deps:
+      - src/tomato_agent/data/prepare_dataset.py
+      - src/tomato_agent/data/download_plantdoc.py
+      - src/tomato_agent/classes.py
+      - data/raw/plantdoc
+    outs:
+      - data/processed/tomato/images
+      - data/processed/tomato/labels
+      - data/processed/tomato/data.yaml
+    metrics:
+      - data/processed/tomato/stats.json:
+          cache: false        # small JSON: committed to git so GitHub shows it

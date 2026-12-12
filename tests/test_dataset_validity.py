@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from tomato_agent.classes import CLASS_NAMES
 
@@ -18,7 +19,7 @@ pytestmark = pytest.mark.skipif(not DATASET.exists(), reason="processed dataset 
 
 @pytest.mark.parametrize("split", ["train", "val"])
 def test_every_image_has_a_label_and_vice_versa(split):
-    images = {p.stem for p in (DATASET / "images" / split).glob("*.jpg")}
+    images = {p.stem for p in (DATASET / "images" / split).iterdir()}
     labels = {p.stem for p in (DATASET / "labels" / split).glob("*.txt")}
     assert images, f"no images in {split}"
     assert images == labels
@@ -54,7 +55,7 @@ def test_every_class_is_present_in_train():
 def test_stats_match_files_on_disk():
     stats = json.loads((DATASET / "stats.json").read_text())
     for split in ("train", "val"):
-        n_images = len(list((DATASET / "images" / split).glob("*.jpg")))
+        n_images = len(list((DATASET / "images" / split).iterdir()))
         assert stats[split]["images"] == n_images
 
 
@@ -62,3 +63,16 @@ def test_data_yaml_lists_our_classes_in_order():
     text = (DATASET / "data.yaml").read_text()
     for i, name in enumerate(CLASS_NAMES):
         assert f"  {i}: {name}" in text
+
+
+@pytest.mark.parametrize("split", ["train", "val"])
+def test_images_are_safe_for_yolo(split):
+    """No EXIF rotation (boxes would not match) and no truncated JPEG (YOLO would rewrite it)."""
+    problems = []
+    for img in (DATASET / "images" / split).iterdir():
+        with Image.open(img) as im:
+            if im.getexif().get(0x0112, 1) not in (0, 1):
+                problems.append(f"{img.name}: EXIF rotation")
+        if img.suffix == ".jpg" and not img.read_bytes().endswith(b"\xff\xd9"):
+            problems.append(f"{img.name}: truncated JPEG")
+    assert not problems, problems[:20]

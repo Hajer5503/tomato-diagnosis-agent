@@ -20,6 +20,7 @@ mlruns/
 logs/
 review_queue/
 kb/chroma/
+mlflow.db
 
 # --- Tools ---
 .pytest_cache/
@@ -28,3 +29,4 @@ kb/chroma/
 .DS_Store
 .vscode/
 .idea/
+data/processed/

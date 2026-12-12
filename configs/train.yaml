@@ -1,0 +1,20 @@
+# YOLO training configuration.
+# The whole file is logged to MLflow with every run, so any result can be traced back to it.
+
+data: data/processed/tomato/data.yaml   # produced by the DVC 'prepare' stage
+model: yolo11s.pt      # pretrained COCO weights: yolo11n (fastest) | yolo11s (balanced) | yolo11m (best, slow)
+epochs: 80
+imgsz: 640             # training image size, must be a multiple of 32
+batch: 16
+patience: 20           # early stopping: stop if validation mAP does not improve for 20 epochs
+seed: 42               # same seed + same data + same config = reproducible run
+
+# Data augmentation: random changes applied to training images so the model
+# generalises to real field photos (different light, angles, framing).
+augment:
+  hsv_v: 0.5           # brightness variation (sun / shade)
+  degrees: 10.0        # small rotations
+  fliplr: 0.5          # horizontal flip, 50% of images
+  flipud: 0.2          # vertical flip, 20% of images (leaves have no fixed orientation)
+  mosaic: 1.0          # stitch 4 images into one: more context, more small objects
+  close_mosaic: 10     # turn mosaic off for the last 10 epochs (more realistic images)

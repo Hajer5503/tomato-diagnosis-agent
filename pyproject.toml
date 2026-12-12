@@ -20,8 +20,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7"]
-train = ["mlflow>=2.14"]
+dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7", "dvc>=3.50"]
+train = ["mlflow[databricks]>=3.1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

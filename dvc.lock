@@ -1,0 +1,54 @@
+schema: '2.0'
+stages:
+  download:
+    cmd: python -m tomato_agent.data.download_plantdoc
+    deps:
+    - path: src/tomato_agent/data/download_plantdoc.py
+      hash: md5
+      md5: 4872a4dde273442e5cfc3c856f0ada6e
+      size: 4659
+    outs:
+    - path: data/raw/plantdoc
+      hash: md5
+      md5: 987039fee5409ab9d75dfa4067e99596.dir
+      size: 1008265522
+      nfiles: 5180
+  prepare:
+    cmd: python -m tomato_agent.data.prepare_dataset
+    deps:
+    - path: data/raw/plantdoc
+      hash: md5
+      md5: 987039fee5409ab9d75dfa4067e99596.dir
+      size: 1008265522
+      nfiles: 5180
+    - path: src/tomato_agent/classes.py
+      hash: md5
+      md5: 18edccfe14d60d3ee1bf36d8c8730d21
+      size: 3039
+    - path: src/tomato_agent/data/download_plantdoc.py
+      hash: md5
+      md5: 4872a4dde273442e5cfc3c856f0ada6e
+      size: 4659
+    - path: src/tomato_agent/data/prepare_dataset.py
+      hash: md5
+      md5: 9a7b70ea41aea16e6b9876e268558126
+      size: 6848
+    outs:
+    - path: data/processed/tomato/data.yaml
+      hash: md5
+      md5: 78d455b5f338c7f0d6c8d8a37a3693e1
+      size: 207
+    - path: data/processed/tomato/images
+      hash: md5
+      md5: c382b24907ecc42d08bc8fdd10207caa.dir
+      size: 223341309
+      nfiles: 735
+    - path: data/processed/tomato/labels
+      hash: md5
+      md5: 1011ab1ef15e0f957f1a450b266114f8.dir
+      size: 113022
+      nfiles: 735
+    - path: data/processed/tomato/stats.json
+      hash: md5
+      md5: 032b0775cba40228f0bfb0d446339907
+      size: 811

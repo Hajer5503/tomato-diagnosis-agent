@@ -1,0 +1,21 @@
+# Checks that run automatically before every `git commit`.
+# Install once per clone:  pre-commit install
+# Run on all files:        pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files   # blocks files > 5 MB (datasets, weights...)
+        args: ["--maxkb=5000"]
+      - id: detect-private-key        # blocks committed private keys
+      - id: check-yaml                # dvc.yaml, configs, CI workflows must be valid YAML
+      - id: check-toml                # pyproject.toml must be valid
+      - id: check-merge-conflict      # forgotten <<<<<<< markers
+      - id: end-of-file-fixer         # every file ends with a newline
+      - id: trailing-whitespace       # no invisible spaces at line ends
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check                # same linter as `ruff check .`
+        args: [--fix]                 # fixes what it can (e.g. import order) automatically
