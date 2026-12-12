@@ -1,0 +1,18 @@
+# Experiment: bigger model (yolo11m) vs baseline (yolo11s, configs/train.yaml).
+# Only the model changes, so any difference in MLflow comes from model size.
+
+data: data/processed/tomato/data.yaml
+model: yolo11m.pt      # ~2.5x more parameters than yolo11s
+epochs: 100            # bigger models can take longer to converge
+imgsz: 640             # same as baseline (one variable at a time)
+batch: 16
+patience: 25
+seed: 42
+
+augment:
+  hsv_v: 0.5
+  degrees: 10.0
+  fliplr: 0.5
+  flipud: 0.2
+  mosaic: 1.0
+  close_mosaic: 10
