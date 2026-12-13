@@ -16,6 +16,19 @@ Agentic system for tomato leaf disease diagnosis:
 - [ ] Phase 6 — Evaluation on 6 images / 3 confidence regimes
 - [ ] Phase 7 — CI/CD (GitHub Actions, Docker)
 
+## Model
+
+Selected model: **YOLO11m** fine-tuned on PlantDoc tomato (667 train / 68 val images).
+
+| Model | mAP50 | mAP50-95 | Early blight recall |
+|---|---|---|---|
+| YOLO11s (baseline) | 0.589 | 0.393 | 0.33 |
+| **YOLO11m (selected)** | **0.630** | **0.430** | **0.72** |
+
+Both runs are tracked in MLflow (Databricks, experiment `tomato-yolo`): `colab-yolo11s`, `colab-yolo11m`.
+Weights are not stored in git: download `weights/best.pt` from the `colab-yolo11m` run artifacts into `models/best.pt`.
+
+
 ## Installation
 
 ```bash
