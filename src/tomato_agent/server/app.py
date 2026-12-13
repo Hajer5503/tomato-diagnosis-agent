@@ -1,0 +1,89 @@
+"""tomato_agronomist_server: the MCP server exposing the agronomist tools.
+
+Each tool is a thin wrapper: it documents itself for the LLM (docstring + argument
+descriptions = the MCP schema), calls the logic module, and turns problems into
+structured errors instead of crashing.
+
+Run it:      python -m tomato_agent.server
+Inspect it:  npx @modelcontextprotocol/inspector python -m tomato_agent.server   (needs Node.js)
+"""
+
+import logging
+from pathlib import Path
+from typing import Annotated
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import Field
+
+from tomato_agent.server import vision
+
+LOG_FILE = Path("logs/server.log")
+
+mcp = FastMCP("tomato_agronomist_server")
+log = logging.getLogger("tomato_server")
+
+
+def setup_logging() -> None:
+    """Log tool calls to logs/server.log.
+
+    stdout is reserved for the MCP protocol messages (stdio transport), and FastMCP
+    already configures the root logger, so we attach our own file handler.
+    """
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False  # keep tool logs out of the console
+
+
+def error_result(error_type: str, message: str) -> dict:
+    """Uniform error shape for every tool, so the agent always parses errors the same way."""
+    log.warning("error %s: %s", error_type, message)
+    return {"status": "error", "error_type": error_type, "message": message}
+
+
+@mcp.tool()
+def detect_tomato_diseases(
+    image_path: Annotated[str, Field(
+        description="Path to a JPG or PNG photo of tomato leaves, e.g. 'images/parcelle_nord_04.jpg'."
+    )],
+) -> dict:
+    """Detect tomato leaf diseases on a photo with the YOLO vision model.
+
+    Call this FIRST for every new photo. The model only sees pixels: it knows nothing
+    about weather or farming mode, and close scores between two diseases mean the
+    visual evidence is ambiguous (mildiou and alternariose are often confused).
+
+    Returns a dict:
+      - status: "ok" or "error"
+      - detections: list sorted by confidence, each with
+          class (english key), class_fr (french name), confidence in [0, 1],
+          bbox_norm [x1, y1, x2, y2] normalised to [0, 1], area_ratio (share of the image)
+      - affected_leaf_ratio: diseased leaf area / all detected leaf area, in [0, 1]
+      - summary: top_class, second_class, c_max (best confidence),
+          delta_c = c_max - confidence of the best DIFFERENT class, classes_ranked
+    Classes: late_blight (mildiou), early_blight (alternariose), septoria_leaf_spot
+    (septoriose), leaf_mold (cladosporiose), bacterial_spot (tache bactérienne),
+    mosaic_virus (mosaïque), yellow_leaf_curl_virus (TYLCV), healthy (feuille saine).
+    Detections down to confidence 0.10 are kept so competing hypotheses stay visible.
+    An empty detections list means nothing was recognised: do not conclude "healthy".
+
+    On error, returns {"status": "error", "error_type": ..., "message": ...} with
+    error_type one of: image_not_found, invalid_image (ask the farmer for a new photo),
+    model_unavailable, inference_failed.
+    """
+    log.info("detect_tomato_diseases(image_path=%r)", image_path)
+    try:
+        result = vision.detect(image_path)
+    except vision.VisionError as e:
+        return error_result(e.error_type, e.message)
+    log.info("detect -> c_max=%s delta_c=%s top=%s", result["summary"]["c_max"],
+             result["summary"]["delta_c"], result["summary"]["top_class"])
+    return result
+
+
+def main() -> None:
+    setup_logging()
+    log.info("starting tomato_agronomist_server (stdio)")
+    mcp.run(transport="stdio")
