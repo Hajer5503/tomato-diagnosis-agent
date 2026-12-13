@@ -15,7 +15,7 @@ from typing import Annotated
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from tomato_agent.server import vision
+from tomato_agent.server import vision, weather
 
 LOG_FILE = Path("logs/server.log")
 
@@ -82,6 +82,41 @@ def detect_tomato_diseases(
              result["summary"]["delta_c"], result["summary"]["top_class"])
     return result
 
+@mcp.tool()
+def get_weather_context(
+    location: Annotated[str, Field(
+        description="Town or place name of the field, e.g. 'Pontoise'. Ask the farmer if unknown."
+    )],
+) -> dict:
+    """Get the weather at the field: last 48 hours and rain forecast for the next 24 hours.
+
+    Call this when YOLO hesitates between diseases with different climate profiles
+    (mildiou likes cool, saturated air; alternariose likes warmer weather), and ALWAYS
+    before recommending a spray: rain soon after spraying washes the product off.
+
+    Returns a dict:
+      - status: "ok" or "error"
+      - source: "open-meteo" (real data) or "simulated" (test scenario)
+      - location, temperature_now_c, temperature_mean_48h_c, humidity_mean_48h_pct,
+        hours_humidity_above_90_48h, rain_last_48h_mm, rain_next_24h_mm,
+        max_rain_probability_next_24h_pct, hours_until_next_rain (null = no rain in 24 h)
+      - disease_pressure: late_blight_pressure and early_blight_pressure (low/medium/high),
+        treatment_washoff_risk (high if rain is expected within 12 h)
+    The pressures are rules of thumb that support the visual diagnosis; they never
+    replace it.
+
+    On error, returns {"status": "error", "error_type": ..., "message": ...} with
+    error_type one of: weather_unavailable (continue WITHOUT weather and tell the farmer;
+    give no spray timing advice that depends on rain), unknown_location (ask the farmer
+    for a nearby town), invalid_location, invalid_mode.
+    """
+    log.info("get_weather_context(location=%r)", location)
+    try:
+        result = weather.get_weather(location)
+    except weather.WeatherError as e:
+        return error_result(e.error_type, e.message)
+    log.info("weather -> source=%s pressure=%s", result["source"], result["disease_pressure"])
+    return result
 
 def main() -> None:
     setup_logging()

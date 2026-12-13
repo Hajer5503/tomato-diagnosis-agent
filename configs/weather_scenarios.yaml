@@ -1,0 +1,36 @@
+# Simulated weather scenarios, used when WEATHER_MODE=simulated.
+# They make the agent's tests and demos reproducible (live weather changes every hour).
+# Keys are lowercase location names.
+
+pontoise:   # the scenario from the spec: cool, saturated air, showers within 6 h -> mildiou profile
+  description: "Pontoise (Île-de-France) - spec scenario: cool, very humid, showers in 6 h"
+  temperature_now_c: 16.5
+  temperature_mean_48h_c: 17.0
+  humidity_mean_48h_pct: 93.0
+  hours_humidity_above_90_48h: 38
+  rain_last_48h_mm: 6.2
+  rain_next_24h_mm: 9.5
+  max_rain_probability_next_24h_pct: 90
+  hours_until_next_rain: 6
+
+avignon:    # warm and dry -> alternariose favoured over mildiou, safe to spray
+  description: "Avignon (Provence) - warm and dry, no rain forecast"
+  temperature_now_c: 29.0
+  temperature_mean_48h_c: 26.5
+  humidity_mean_48h_pct: 72.0
+  hours_humidity_above_90_48h: 4
+  rain_last_48h_mm: 0.0
+  rain_next_24h_mm: 0.0
+  max_rain_probability_next_24h_pct: 10
+  hours_until_next_rain: null
+
+cergy:      # cool and dry -> low fungal pressure
+  description: "Cergy (Île-de-France) - cool and dry, light rain tomorrow"
+  temperature_now_c: 14.0
+  temperature_mean_48h_c: 13.5
+  humidity_mean_48h_pct: 68.0
+  hours_humidity_above_90_48h: 2
+  rain_last_48h_mm: 0.0
+  rain_next_24h_mm: 1.5
+  max_rain_probability_next_24h_pct: 45
+  hours_until_next_rain: 18

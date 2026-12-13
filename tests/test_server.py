@@ -59,3 +59,14 @@ def test_stdio_round_trip():
     names, out = asyncio.run(scenario())
     assert "detect_tomato_diseases" in names
     assert out["error_type"] == "image_not_found"
+def test_weather_tool_simulated(monkeypatch):
+    monkeypatch.setenv("WEATHER_MODE", "simulated")
+    out = call("get_weather_context", {"location": "Pontoise"})
+    assert out["status"] == "ok"
+    assert out["hours_until_next_rain"] == 6
+
+
+def test_weather_tool_api_down(monkeypatch):
+    monkeypatch.setenv("WEATHER_MODE", "down")
+    out = call("get_weather_context", {"location": "Pontoise"})
+    assert out["error_type"] == "weather_unavailable"
