@@ -1,0 +1,7 @@
+# Decision thresholds of the agent (spec, section 4 - "Politique de Décision").
+# Kept in a config file: they are tunable parameters, like training hyperparameters,
+# and every agent run logs which values it used.
+
+high_confidence: 0.80      # c_max >= this (and delta_c >= min_gap) -> direct diagnosis
+low_confidence: 0.45       # c_max < this (or no detection)         -> precautionary principle
+min_gap: 0.20              # delta_c < this                          -> ambiguous, investigate
