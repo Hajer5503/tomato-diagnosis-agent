@@ -10,12 +10,14 @@ Show the queue (from the project root):
 """
 
 import json
+import os
 import shutil
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-REVIEW_DIR = Path("review_queue")
+# Overridable so evaluation runs (Phase 6) can use their own queue instead of the real one.
+REVIEW_DIR = Path(os.getenv("REVIEW_QUEUE_DIR", "review_queue"))
 QUEUE_FILE = "queue.jsonl"
 
 
