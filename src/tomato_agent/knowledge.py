@@ -1,6 +1,7 @@
 """Agronomy knowledge base: technical sheets (kb/sheets/*.md) indexed in ChromaDB.
 
-Each sheet is one disease. Each '## [mode] Title' section becomes one searchable chunk,
+Each sheet is one disease, with the sources it was checked against (front matter).
+Each '## [mode] Title' section becomes one searchable chunk,
 tagged with the disease and the farming mode it applies to:
     [bio]           organic farming only
     [conventionnel] conventional farming only
@@ -16,19 +17,32 @@ from pathlib import Path
 import chromadb
 import yaml
 
-from tomato_agent.classes import CLASS_NAMES
+from tomato_agent.classes import CLASS_NAMES, FRENCH_NAMES, normalize_disease_name
 
 SHEETS_DIR = Path("kb/sheets")
 DB_DIR = Path("kb/chroma")
 COLLECTION = "agronomy"
 FARMING_MODES = ("bio", "conventionnel")
 ALLOWED_DISEASES = set(CLASS_NAMES) | {"general"}  # 'general' = rules valid for every disease
+MAX_PASSAGES = 10  # more than any disease has: every eligible passage is returned, best first
+
+# None = Chroma's default model. Tests replace it with an offline embedding.
+EMBEDDING_FUNCTION = None
 
 _SECTION = re.compile(r"^## \[(?P<mode>[^\]]+)\] (?P<title>.+)$", re.MULTILINE)
 
 
 class SheetError(ValueError):
     """A technical sheet is badly formatted."""
+
+
+class KnowledgeError(Exception):
+    """A search problem the agent can reason about."""
+
+    def __init__(self, error_type: str, message: str):
+        super().__init__(message)
+        self.error_type = error_type
+        self.message = message
 
 
 def parse_sheet(path: Path) -> list[dict]:
@@ -96,6 +110,75 @@ def build_index(sheets_dir: Path = SHEETS_DIR, db_dir: Path = DB_DIR, embedding_
         metadatas=[c["metadata"] for c in chunks],
     )
     return len(chunks)
+
+
+def normalize_farming_mode(farming_mode: str) -> str:
+    """Accept the usual spellings: 'bio', 'biologique', 'organic' -> 'bio'; 'conventional' -> ..."""
+    m = (farming_mode or "").strip().lower()
+    if m.startswith("bio") or m in ("organic", "ab"):
+        return "bio"
+    if m.startswith("conv"):
+        return "conventionnel"
+    raise KnowledgeError("invalid_farming_mode",
+                         f"farming_mode must be 'bio' or 'conventionnel', not {farming_mode!r}.")
+
+
+def search(disease: str, farming_mode: str, question: str = "", db_dir: Path | None = None) -> list[dict]:
+    """Return the passages for one disease and farming mode, most relevant to the question first.
+
+    Safety comes from the FILTER, not from the embedding: only passages tagged with this
+    disease (or 'general') AND this farming mode (or 'both') can ever be returned, so an
+    organic farmer never receives a conventional-only treatment.
+    """
+    key = normalize_disease_name(disease)
+    if key is None:
+        raise KnowledgeError("unknown_disease",
+                             f"Unknown disease {disease!r}. Known: {', '.join(CLASS_NAMES)}.")
+    mode = normalize_farming_mode(farming_mode)
+    db_dir = db_dir or DB_DIR  # read at call time, not at definition time
+
+    try:
+        client = chromadb.PersistentClient(path=str(db_dir))
+        kwargs = {"embedding_function": EMBEDDING_FUNCTION} if EMBEDDING_FUNCTION else {}
+        collection = client.get_collection(COLLECTION, **kwargs)
+    except Exception as e:  # noqa: BLE001 - missing or unreadable index
+        raise KnowledgeError("kb_unavailable",
+                             f"Knowledge base not found in {db_dir}: run `dvc repro` ({e}).") from e
+
+    query = question or f"traitement et prévention {FRENCH_NAMES[key]} agriculture {mode}"
+    result = collection.query(
+        query_texts=[query],
+        n_results=MAX_PASSAGES,
+        where={"$and": [{"disease": {"$in": [key, "general"]}},
+                        {"farming_mode": {"$in": [mode, "both"]}}]},
+    )
+    passages = []
+    for text, meta, distance in zip(result["documents"][0], result["metadatas"][0],
+                                    result["distances"][0], strict=True):
+        passages.append({
+            "source": meta["source"],
+            "section": meta["section"],
+            "farming_mode": meta["farming_mode"],
+            "text": text.split("\n", 1)[-1],  # drop the title line, already in 'source'
+            "source_urls": meta["source_urls"].split(" | "),
+            "last_reviewed": meta["last_reviewed"],
+            "relevance": round(1 - distance, 3),  # cosine distance -> similarity
+        })
+    return passages
+
+
+def format_passages(disease: str, farming_mode: str, passages: list[dict]) -> str:
+    """Plain-text answer for the LLM: each passage with its section, then the source links."""
+    key = normalize_disease_name(disease)
+    mode = normalize_farming_mode(farming_mode)
+    lines = [f"Fiches techniques validées — {FRENCH_NAMES[key]} — mode {mode}",
+             f"{len(passages)} passages, du plus pertinent au moins pertinent.", ""]
+    urls = []
+    for p in passages:
+        lines += [f"[{p['source']} — {p['section']}] ({p['farming_mode']})", p["text"], ""]
+        urls += [u for u in p["source_urls"] if u not in urls]
+    lines.append("Sources : " + " ; ".join(urls))
+    return "\n".join(lines)
 
 
 def main() -> None:

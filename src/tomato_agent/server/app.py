@@ -15,6 +15,7 @@ from typing import Annotated
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
+from tomato_agent import knowledge
 from tomato_agent.server import vision, weather
 
 LOG_FILE = Path("logs/server.log")
@@ -117,6 +118,44 @@ def get_weather_context(
         return error_result(e.error_type, e.message)
     log.info("weather -> source=%s pressure=%s", result["source"], result["disease_pressure"])
     return result
+@mcp.tool()
+def query_agronomy_kb(
+    disease: Annotated[str, Field(
+        description="Disease identified, english key or french name: 'late_blight' or 'mildiou'."
+    )],
+    farming_mode: Annotated[str, Field(
+        description="'bio' (organic farming) or 'conventionnel'. Ask the farmer if unknown."
+    )],
+    question: Annotated[str, Field(
+        description="Optional focus, e.g. 'traiter avant la pluie' or 'symptômes distinctifs'."
+    )] = "",
+) -> str:
+    """Search the validated technical sheets for one disease and one farming mode.
+
+    Call this once the disease is identified with reasonable confidence, to get the
+    prevention and treatment protocols; or, when YOLO hesitates between two diseases,
+    call it for each with question='symptômes distinctifs' to learn what to ask the farmer
+    to check (e.g. white down under the leaf for mildiou).
+
+    Returns plain text: every passage that applies to this disease and farming mode
+    (plus general precaution rules), most relevant first, each labelled with its sheet and
+    section, then the list of source links. Passages are FILTERED by farming mode:
+    organic farmers only get organic-compatible advice.
+
+    Base the recommendation ONLY on these passages: never invent a product, a dose or a
+    regulation, and quote the sources at the end of your answer.
+
+    On error, returns a line starting with "ERROR (error_type):" where error_type is one of:
+    unknown_disease, invalid_farming_mode (ask the farmer), kb_unavailable.
+    """
+    log.info("query_agronomy_kb(disease=%r, farming_mode=%r, question=%r)", disease, farming_mode, question)
+    try:
+        passages = knowledge.search(disease, farming_mode, question)
+    except knowledge.KnowledgeError as e:
+        log.warning("error %s: %s", e.error_type, e.message)
+        return f"ERROR ({e.error_type}): {e.message}"
+    log.info("kb -> %d passages, top: %s", len(passages), passages[0]["section"] if passages else None)
+    return knowledge.format_passages(disease, farming_mode, passages)
 
 def main() -> None:
     setup_logging()
