@@ -1,0 +1,154 @@
+"""The ReAct loop: the LLM reasons, calls MCP tools, reads the results, and repeats.
+
+Turn 1 (perception) is done by code: YOLO runs, then the decision policy computes the
+confidence regime. From then on the LLM leads, within guardrails:
+    - it must call the tools the policy requires before it may answer;
+    - flag_for_expert_review always receives the real photo path and YOLO output;
+    - the loop stops after max_turns, with a safe fallback answer.
+Every step is recorded in a Trace (the spec's "journal des traces d'exécution").
+"""
+
+import json
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Protocol
+
+from tomato_agent.agent.policy import Thresholds, decide
+from tomato_agent.agent.prompts import SYSTEM_PROMPT, policy_message
+
+MAX_TURNS = 8
+MAX_NUDGES = 2
+FALLBACK_ANSWER = ("**Diagnostic probable** : impossible à établir de façon fiable.\n\n"
+                   "**Actions immédiates** : isoler le plant, retirer les feuilles les plus atteintes "
+                   "(hors compost), arroser au pied. Aucun traitement n'est recommandé.\n\n"
+                   "**Vérifications demandées** : reprendre une photo nette en lumière naturelle.")
+
+
+class Tools(Protocol):
+    """What the loop needs from the MCP side: tool schemas, and a way to call a tool."""
+
+    schemas: list[dict]
+
+    async def call(self, name: str, arguments: dict) -> str: ...
+
+
+@dataclass
+class Trace:
+    """Ordered record of everything the agent did, saved as JSON Lines."""
+
+    run_id: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y%m%d-%H%M%S-")
+                        + uuid.uuid4().hex[:6])
+    events: list[dict] = field(default_factory=list)
+
+    def add(self, kind: str, **data) -> None:
+        self.events.append({"t": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, **data})
+
+    def kinds(self) -> list[str]:
+        return [e["kind"] for e in self.events]
+
+    def save(self, folder: Path) -> Path:
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{self.run_id}.jsonl"
+        path.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in self.events) + "\n",
+                        encoding="utf-8")
+        return path
+
+
+def to_openai_tools(mcp_tools) -> list[dict]:
+    """MCP tool descriptions -> the 'tools' format of OpenAI-compatible APIs (Groq, Gemini)."""
+    return [{"type": "function",
+             "function": {"name": t.name, "description": t.description, "parameters": t.inputSchema}}
+            for t in mcp_tools]
+
+
+def _parse_json(text: str) -> dict:
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else {"status": "error", "error_type": "bad_output"}
+    except json.JSONDecodeError:
+        return {"status": "error", "error_type": "bad_output", "message": text[:200]}
+
+
+async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message: str,
+                    thresholds: Thresholds | None = None, max_turns: int = MAX_TURNS) -> tuple[str, Trace]:
+    """Diagnose one photo. Returns (final answer in French, trace)."""
+    thresholds = thresholds or Thresholds()
+    trace = Trace()
+    trace.add("user_request", image_path=image_path, message=user_message, model=model,
+              thresholds=asdict(thresholds))
+
+    # ---- Turn 1, perception: done by code so the policy sees the exact numbers ----
+    detection_text = await tools.call("detect_tomato_diseases", {"image_path": image_path})
+    detection = _parse_json(detection_text)
+    trace.add("tool_call", name="detect_tomato_diseases", arguments={"image_path": image_path})
+    trace.add("tool_result", name="detect_tomato_diseases", result=detection.get("summary", detection))
+
+    decision = decide(detection, thresholds)
+    trace.add("policy_decision", **decision.to_dict())
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": f"{user_message}\n(Photo: {image_path})"},
+        # The perception call is shown to the LLM as if it had made it itself.
+        {"role": "assistant", "content": "Je commence par analyser la photo.", "tool_calls": [{
+            "id": "call_detect", "type": "function",
+            "function": {"name": "detect_tomato_diseases",
+                         "arguments": json.dumps({"image_path": image_path})}}]},
+        {"role": "tool", "tool_call_id": "call_detect", "content": detection_text},
+        {"role": "system", "content": policy_message(decision)},
+    ]
+    allowed = {s["function"]["name"] for s in tools.schemas}
+    called = {"detect_tomato_diseases"}
+    nudges = 0
+
+    # ---- Turns 2..n: the LLM investigates with the tools ----
+    for _ in range(max_turns):
+        response = llm.chat.completions.create(model=model, messages=messages, tools=tools.schemas,
+                                              tool_choice="auto", temperature=0)
+        msg = response.choices[0].message
+
+        if msg.tool_calls:
+            if msg.content:
+                trace.add("reasoning", text=msg.content)
+            messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
+                {"id": tc.id, "type": "function",
+                 "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                for tc in msg.tool_calls]})
+            for tc in msg.tool_calls:
+                name = tc.function.name
+                args = _parse_json(tc.function.arguments or "{}")
+                if name == "flag_for_expert_review":  # never trust the LLM to copy these
+                    args.update(image_path=image_path, yolo_output=detection)
+                if name == "detect_tomato_diseases":
+                    result = "Already done: use the detection result above."
+                elif name not in allowed:
+                    result = f"ERROR (unknown_tool): no tool named {name!r}."
+                else:
+                    result = await tools.call(name, args)
+                    called.add(name)
+                logged_args = {k: v for k, v in args.items() if k != "yolo_output"}
+                trace.add("tool_call", name=name, arguments=logged_args)
+                trace.add("tool_result", name=name, result=result[:1500])
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
+            continue
+
+        # The LLM wants to answer: first check the policy's required tools were called.
+        missing = [t for t in decision.required_tools if t not in called]
+        if missing and nudges < MAX_NUDGES:
+            nudges += 1
+            trace.add("guardrail", missing_tools=missing, draft=msg.content)
+            messages.append({"role": "assistant", "content": msg.content or ""})
+            messages.append({"role": "system", "content":
+                             f"You answered too early. The policy requires calling: {', '.join(missing)}. "
+                             "Call them now, then write the final answer."})
+            continue
+
+        answer = msg.content or FALLBACK_ANSWER
+        trace.add("final_answer", text=answer, tools_called=sorted(called), missing_tools=missing)
+        return answer, trace
+
+    trace.add("final_answer", text=FALLBACK_ANSWER, tools_called=sorted(called),
+              note=f"stopped after {max_turns} turns")
+    return FALLBACK_ANSWER, trace

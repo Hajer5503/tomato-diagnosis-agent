@@ -1,0 +1,148 @@
+"""Tests for the ReAct loop, with a scripted fake LLM and fake tools (no API call, no model)."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+from tomato_agent.agent.react import FALLBACK_ANSWER, run_agent, to_openai_tools
+
+MODERATE = {"status": "ok", "summary": {"c_max": 0.61, "delta_c": 0.07, "classes_ranked": [
+    {"class": "late_blight", "confidence": 0.61}, {"class": "early_blight", "confidence": 0.54}]}}
+LOW = {"status": "error", "error_type": "invalid_image", "message": "corrupted"}
+
+
+# ---------- fakes ----------
+
+def tool_call(name, **arguments):
+    function = SimpleNamespace(name=name, arguments=json.dumps(arguments))
+    return SimpleNamespace(id=f"call_{name}", function=function)
+
+
+def reply(content=None, *calls):
+    """One fake LLM response: either tool calls, or a final text answer."""
+    message = SimpleNamespace(content=content, tool_calls=list(calls) or None)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+class FakeLLM:
+    """Returns scripted responses in order and records what it was sent."""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.sent = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.sent.append(kwargs["messages"][:])
+        return self.responses.pop(0)
+
+
+class FakeTools:
+    NAMES = ["detect_tomato_diseases", "get_weather_context", "query_agronomy_kb", "flag_for_expert_review"]
+
+    def __init__(self, detection):
+        self.detection = detection
+        self.calls = []
+        self.schemas = [{"type": "function", "function": {"name": n}} for n in self.NAMES]
+
+    async def call(self, name, arguments):
+        self.calls.append((name, arguments))
+        if name == "detect_tomato_diseases":
+            return json.dumps(self.detection)
+        return f"result of {name}"
+
+
+def run(llm, tools, message="Photo prise près de Pontoise, je suis en bio."):
+    return asyncio.run(run_agent(llm, "fake-model", tools, "leaf.jpg", message))
+
+
+# ---------- scenarios ----------
+
+def test_spec_scenario_pontoise():
+    llm = FakeLLM(
+        reply("Je vérifie la météo.", tool_call("get_weather_context", location="Pontoise")),
+        reply(None, tool_call("query_agronomy_kb", disease="mildiou", farming_mode="bio")),
+        reply("**Diagnostic probable** : mildiou ..."),
+    )
+    tools = FakeTools(MODERATE)
+    answer, trace = run(llm, tools)
+
+    assert answer.startswith("**Diagnostic probable**")
+    assert [name for name, _ in tools.calls] == [
+        "detect_tomato_diseases", "get_weather_context", "query_agronomy_kb"]
+    decision = next(e for e in trace.events if e["kind"] == "policy_decision")
+    assert decision["regime"] == "moderate"
+    assert "reasoning" in trace.kinds()  # "Je vérifie la météo." is kept in the trace
+    policy_text = llm.sent[0][-1]["content"]  # the last message before the first LLM call
+    assert "regime: moderate" in policy_text and "duvet blanchâtre" in policy_text
+
+
+def test_guardrail_forces_required_tools():
+    llm = FakeLLM(
+        reply("C'est du mildiou."),  # answers too early: no weather, no knowledge base
+        reply(None, tool_call("get_weather_context", location="Pontoise"),
+              tool_call("query_agronomy_kb", disease="mildiou", farming_mode="bio")),
+        reply("**Diagnostic probable** : mildiou probable ..."),
+    )
+    answer, trace = run(llm, FakeTools(MODERATE))
+    guardrail = next(e for e in trace.events if e["kind"] == "guardrail")
+    assert guardrail["missing_tools"] == ["get_weather_context", "query_agronomy_kb"]
+    assert "probable" in answer
+
+
+def test_low_regime_review_gets_real_photo_and_yolo_output():
+    llm = FakeLLM(
+        reply(None, tool_call("flag_for_expert_review", reason="image illisible")),
+        reply("**Diagnostic probable** : impossible ..."),
+    )
+    tools = FakeTools(LOW)
+    run(llm, tools)
+    name, args = tools.calls[-1]
+    assert name == "flag_for_expert_review"
+    assert args == {"reason": "image illisible", "image_path": "leaf.jpg", "yolo_output": LOW}
+
+
+def test_unknown_tool_is_refused_and_loop_continues():
+    llm = FakeLLM(
+        reply(None, tool_call("buy_pesticide", product="x")),
+        reply(None, tool_call("flag_for_expert_review", reason="doute")),
+        reply("**Diagnostic probable** : ..."),
+    )
+    _, trace = run(llm, FakeTools(LOW))
+    refused = next(e for e in trace.events if e["kind"] == "tool_result" and e["name"] == "buy_pesticide")
+    assert refused["result"].startswith("ERROR (unknown_tool)")
+
+
+def test_detection_is_never_run_twice():
+    llm = FakeLLM(
+        reply(None, tool_call("detect_tomato_diseases", image_path="leaf.jpg")),
+        reply(None, tool_call("flag_for_expert_review", reason="x")),
+        reply("fin"),
+    )
+    tools = FakeTools(LOW)
+    run(llm, tools)
+    assert [n for n, _ in tools.calls].count("detect_tomato_diseases") == 1
+
+
+def test_endless_loop_stops_with_safe_answer():
+    looping = [reply(None, tool_call("get_weather_context", location="Pontoise")) for _ in range(8)]
+    answer, trace = run(FakeLLM(*looping), FakeTools(MODERATE))
+    assert answer == FALLBACK_ANSWER
+    assert "stopped after 8 turns" in trace.events[-1]["note"]
+
+
+def test_trace_is_saved_as_json_lines(tmp_path):
+    llm = FakeLLM(reply(None, tool_call("flag_for_expert_review", reason="x")), reply("fin"))
+    _, trace = run(llm, FakeTools(LOW))
+    path = trace.save(tmp_path)
+    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert events[0]["kind"] == "user_request"
+    assert events[-1]["kind"] == "final_answer"
+
+
+def test_mcp_tools_are_converted_to_openai_format():
+    mcp_tool = SimpleNamespace(name="get_weather_context", description="Weather.",
+                               inputSchema={"type": "object", "properties": {}})
+    assert to_openai_tools([mcp_tool]) == [{"type": "function", "function": {
+        "name": "get_weather_context", "description": "Weather.",
+        "parameters": {"type": "object", "properties": {}}}}]
