@@ -1,0 +1,9 @@
+# Diseases the vision model often confuses, MEASURED on the validation set
+# (normalised confusion matrix of the colab-yolo11s run, Phase 2).
+# Format: predicted class -> disease it is often mistaken for.
+# When YOLO proposes the key with moderate confidence and no other disease, the agent also
+# investigates the value. To recompute for a new model: see the evaluation step (Phase 6).
+
+late_blight: early_blight           # 39 % of true early blight boxes were predicted late blight
+septoria_leaf_spot: bacterial_spot  # 71 % of true bacterial spot boxes were predicted septoria
+leaf_mold: mosaic_virus             # 36 % of true mosaic boxes were predicted leaf mold

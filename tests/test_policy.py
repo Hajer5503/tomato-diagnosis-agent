@@ -2,7 +2,7 @@
 
 import pytest
 
-from tomato_agent.agent.policy import Thresholds, decide, load_thresholds
+from tomato_agent.agent.policy import Thresholds, decide, load_known_confusions, load_thresholds
 
 
 def yolo(*scores, status="ok"):
@@ -114,3 +114,31 @@ def test_inconsistent_thresholds_are_rejected(tmp_path):
     bad.write_text("high_confidence: 0.40\nlow_confidence: 0.45\nmin_gap: 0.2\n")
     with pytest.raises(ValueError):
         load_thresholds(bad)
+# ---------- refinement 3: known confusions measured on validation data ----------
+
+def test_first_live_run_case_septoria_alone():
+    # Real case: val_0000.jpg is bacterial spot, YOLO said septoria 0.74 and nothing else.
+    confusions = load_known_confusions("configs/known_confusions.yaml")
+    d = decide(yolo(("septoria_leaf_spot", 0.74)), known_confusions=confusions)
+    assert d.regime == "moderate"
+    assert d.second_candidate == "bacterial_spot"
+    assert "2-3 mm" in d.questions_for_farmer[1]  # the bacterial spot check
+    assert any("often predicted" in r for r in d.reasons)
+
+
+def test_known_confusion_does_not_replace_a_real_competitor():
+    d = decide(yolo(("septoria_leaf_spot", 0.70), ("early_blight", 0.60)),
+               known_confusions={"septoria_leaf_spot": "bacterial_spot"})
+    assert d.second_candidate == "early_blight"
+
+
+def test_known_confusion_does_not_change_a_high_confidence_regime():
+    d = decide(yolo(("septoria_leaf_spot", 0.92)), known_confusions={"septoria_leaf_spot": "bacterial_spot"})
+    assert d.regime == "high"
+
+
+def test_confusions_file_only_uses_known_classes(tmp_path):
+    bad = tmp_path / "c.yaml"
+    bad.write_text("septoria_leaf_spot: oidium\n")
+    with pytest.raises(ValueError):
+        load_known_confusions(bad)

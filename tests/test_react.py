@@ -4,7 +4,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from tomato_agent.agent.react import FALLBACK_ANSWER, run_agent, to_openai_tools
+from tomato_agent.agent.react import FALLBACK_ANSWER, kb_source_urls, run_agent, to_openai_tools
 
 MODERATE = {"status": "ok", "summary": {"c_max": 0.61, "delta_c": 0.07, "classes_ranked": [
     {"class": "late_blight", "confidence": 0.61}, {"class": "early_blight", "confidence": 0.54}]}}
@@ -146,3 +146,23 @@ def test_mcp_tools_are_converted_to_openai_format():
     assert to_openai_tools([mcp_tool]) == [{"type": "function", "function": {
         "name": "get_weather_context", "description": "Weather.",
         "parameters": {"type": "object", "properties": {}}}}]
+def test_source_links_are_appended_by_code():
+    class KbTools(FakeTools):
+        async def call(self, name, arguments):
+            if name == "query_agronomy_kb":
+                self.calls.append((name, arguments))
+                return "Fiches...\nSources : https://ephytia.inrae.fr/a ; https://eur-lex.europa.eu/b"
+            return await super().call(name, arguments)
+
+    llm = FakeLLM(
+        reply(None, tool_call("get_weather_context", location="Pontoise"),
+              tool_call("query_agronomy_kb", disease="mildiou", farming_mode="bio")),
+        reply("**Diagnostic probable** : mildiou."),
+    )
+    answer, _ = run(llm, KbTools(MODERATE))
+    assert answer.endswith("Liens des fiches consultées : https://ephytia.inrae.fr/a ; https://eur-lex.europa.eu/b")
+
+
+def test_kb_source_urls_parsing():
+    assert kb_source_urls("x\nSources : https://a ; https://b") == ["https://a", "https://b"]
+    assert kb_source_urls("ERROR (unknown_disease): ...") == []

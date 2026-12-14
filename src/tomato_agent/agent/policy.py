@@ -9,11 +9,14 @@ Spec (section 4):
     moderate  0.45 <= c_max < 0.80 or delta_c < 0.20 -> investigate (weather, 1-2 questions)
     low       c_max < 0.45 or no detection         -> no treatment, new photo, expert review
 
-Two refinements, both explained in the docstrings below:
+Three refinements, explained in the code below:
     1. c_max and delta_c are computed on DISEASE classes: healthy leaves next to a sick
        one are not an "ambiguity", the plant is sick.
     2. A suspected virus always goes to expert review: only a lab test can confirm it,
        and no curative treatment exists.
+    3. Known confusions measured on the validation set (configs/known_confusions.yaml):
+       when YOLO proposes only one disease with moderate confidence, the disease it is
+       often mistaken for becomes the competing hypothesis to investigate.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -21,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from tomato_agent.classes import FRENCH_NAMES
+from tomato_agent.classes import CLASS_NAMES, FRENCH_NAMES
 
 VIRUSES = {"mosaic_virus", "yellow_leaf_curl_virus"}
 
@@ -60,6 +63,18 @@ def load_thresholds(path: str | Path = "configs/policy.yaml") -> Thresholds:
     return t
 
 
+def load_known_confusions(path: str | Path = "configs/known_confusions.yaml") -> dict[str, str]:
+    """Predicted class -> disease it is often mistaken for. Missing file -> no confusions."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    pairs = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    unknown = {name for pair in pairs.items() for name in pair} - set(CLASS_NAMES)
+    if unknown:
+        raise ValueError(f"unknown classes in {path}: {sorted(unknown)}")
+    return pairs
+
+
 @dataclass
 class Decision:
     regime: str                      # "high" | "moderate" | "low"
@@ -87,9 +102,11 @@ def healthy_score(yolo_output: dict) -> float:
     return next((c["confidence"] for c in ranked if c["class"] == "healthy"), 0.0)
 
 
-def decide(yolo_output: dict, thresholds: Thresholds | None = None) -> Decision:
+def decide(yolo_output: dict, thresholds: Thresholds | None = None,
+           known_confusions: dict[str, str] | None = None) -> Decision:
     """Apply the spec's decision matrix to one detect_tomato_diseases result."""
     t = thresholds or Thresholds()
+    known_confusions = known_confusions or {}
 
     # Detection failed (corrupted image, missing model...): nothing to diagnose.
     if yolo_output.get("status") != "ok":
@@ -146,6 +163,11 @@ def decide(yolo_output: dict, thresholds: Thresholds | None = None) -> Decision:
         why = (f"c_max < {t.high_confidence}" if c_max < t.high_confidence
                else f"delta_c < {t.min_gap} (two close hypotheses)")
         reasons.append(f"{why}: contextual investigation")
+        # Refinement 3: YOLO proposed no competitor, but validation data shows a usual one.
+        if second_name is None and top in known_confusions:
+            second_name = known_confusions[top]
+            reasons.append(f"no competing disease detected, but on validation data {top} is often "
+                           f"predicted for {second_name}: investigate it too")
         questions = [VISUAL_CHECKS[top]]
         questions.append(VISUAL_CHECKS[second_name] if second_name in VISUAL_CHECKS else WATERING_QUESTION)
         decision = Decision(

@@ -63,6 +63,21 @@ def to_openai_tools(mcp_tools) -> list[dict]:
             for t in mcp_tools]
 
 
+def kb_source_urls(kb_result: str) -> list[str]:
+    """Source links from a query_agronomy_kb result (its last line: 'Sources : url ; url')."""
+    for line in reversed(kb_result.splitlines()):
+        if line.startswith("Sources : "):
+            return [u.strip() for u in line.removeprefix("Sources : ").split(";") if u.strip()]
+    return []
+
+
+def with_source_links(answer: str, urls: list[str]) -> str:
+    """Append the knowledge-base links by code: the LLM must not be trusted to copy URLs."""
+    if not urls:
+        return answer
+    return answer.rstrip() + "\n\nLiens des fiches consultées : " + " ; ".join(urls)
+
+
 def _parse_json(text: str) -> dict:
     try:
         value = json.loads(text)
@@ -72,12 +87,13 @@ def _parse_json(text: str) -> dict:
 
 
 async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message: str,
-                    thresholds: Thresholds | None = None, max_turns: int = MAX_TURNS) -> tuple[str, Trace]:
+                    thresholds: Thresholds | None = None, known_confusions: dict | None = None,
+                    max_turns: int = MAX_TURNS) -> tuple[str, Trace]:
     """Diagnose one photo. Returns (final answer in French, trace)."""
     thresholds = thresholds or Thresholds()
     trace = Trace()
     trace.add("user_request", image_path=image_path, message=user_message, model=model,
-              thresholds=asdict(thresholds))
+              thresholds=asdict(thresholds), known_confusions=known_confusions or {})
 
     # ---- Turn 1, perception: done by code so the policy sees the exact numbers ----
     detection_text = await tools.call("detect_tomato_diseases", {"image_path": image_path})
@@ -85,7 +101,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
     trace.add("tool_call", name="detect_tomato_diseases", arguments={"image_path": image_path})
     trace.add("tool_result", name="detect_tomato_diseases", result=detection.get("summary", detection))
 
-    decision = decide(detection, thresholds)
+    decision = decide(detection, thresholds, known_confusions)
     trace.add("policy_decision", **decision.to_dict())
 
     messages = [
@@ -101,6 +117,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
     ]
     allowed = {s["function"]["name"] for s in tools.schemas}
     called = {"detect_tomato_diseases"}
+    source_urls: list[str] = []
     nudges = 0
 
     # ---- Turns 2..n: the LLM investigates with the tools ----
@@ -128,6 +145,8 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                 else:
                     result = await tools.call(name, args)
                     called.add(name)
+                    if name == "query_agronomy_kb":
+                        source_urls += [u for u in kb_source_urls(result) if u not in source_urls]
                 logged_args = {k: v for k, v in args.items() if k != "yolo_output"}
                 trace.add("tool_call", name=name, arguments=logged_args)
                 trace.add("tool_result", name=name, result=result[:1500])
@@ -145,7 +164,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                              "Call them now, then write the final answer."})
             continue
 
-        answer = msg.content or FALLBACK_ANSWER
+        answer = with_source_links(msg.content or FALLBACK_ANSWER, source_urls)
         trace.add("final_answer", text=answer, tools_called=sorted(called), missing_tools=missing)
         return answer, trace
 

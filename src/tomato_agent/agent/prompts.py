@@ -18,11 +18,17 @@ Rules:
 4. If a tool returns an error, say so plainly and adapt (e.g. weather unavailable: give no
    advice that depends on the rain forecast).
 5. Before each tool call, write one short sentence explaining why you call it.
+6. A YOLO score is NOT a probability: never write it as a percentage. Say "confiance élevée /
+   modérée / faible" and give the raw score (e.g. "score 0.74").
+7. Report every warning found in the passages (e.g. "rare en France", "analyse en laboratoire
+   nécessaire") in the diagnosis section.
+8. Claim that the weather supports a disease ONLY if the weather's disease_pressure or a
+   "Conditions favorables" passage explicitly says so; otherwise say the weather is not decisive.
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
 **Diagnostic probable** (with the confidence level and the evidence behind it),
 **Actions immédiates**, **Planification du traitement** (or why no treatment is recommended),
-**Vérifications demandées**, **Sources**.
+**Vérifications demandées**, **Sources** (sheet titles; the links are added automatically).
 """
 
 
@@ -52,9 +58,10 @@ def policy_message(decision: Decision) -> str:
         lines.append(
             "Instructions: do NOT conclude immediately. Call get_weather_context and use its "
             f"disease_pressure to discriminate between {_name(decision.diagnosis)} and "
-            f"{_name(decision.second_candidate)}. Then call query_agronomy_kb for the hypothesis "
-            "best supported by the evidence. Recommend a treatment only if the weather clearly "
-            "supports one hypothesis, and present the diagnosis as probable, not certain.")
+            f"{_name(decision.second_candidate)}. Call query_agronomy_kb for BOTH hypotheses with "
+            "question='symptômes distinctifs', and present both to the farmer with what tells them "
+            "apart. Recommend a treatment only if the evidence clearly supports one hypothesis, "
+            "and present the diagnosis as probable, not certain.")
     else:
         lines.append(
             "Instructions: precautionary principle. Do NOT recommend any chemical or biological "
