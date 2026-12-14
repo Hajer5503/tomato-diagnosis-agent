@@ -70,3 +70,19 @@ def test_weather_tool_api_down(monkeypatch):
     monkeypatch.setenv("WEATHER_MODE", "down")
     out = call("get_weather_context", {"location": "Pontoise"})
     assert out["error_type"] == "weather_unavailable"
+
+def test_review_tool(tmp_path, monkeypatch):
+    from tomato_agent.server import review
+
+    monkeypatch.setattr(review, "REVIEW_DIR", tmp_path)
+    content = asyncio.run(mcp.call_tool("flag_for_expert_review", {
+        "image_path": "nope.jpg", "yolo_output": {}, "reason": "test case"}))
+    if isinstance(content, tuple):
+        content = content[0]
+    assert content[0].text.startswith("Case ")
+    assert len(review.load_queue(tmp_path)) == 1
+
+
+def test_server_exposes_the_four_tools_of_the_spec():
+    assert {t.name for t in list_tools()} == {
+        "detect_tomato_diseases", "get_weather_context", "query_agronomy_kb", "flag_for_expert_review"}

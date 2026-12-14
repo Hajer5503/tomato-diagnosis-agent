@@ -16,7 +16,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from tomato_agent import knowledge
-from tomato_agent.server import vision, weather
+from tomato_agent.server import review, vision, weather
 
 LOG_FILE = Path("logs/server.log")
 
@@ -156,6 +156,45 @@ def query_agronomy_kb(
         return f"ERROR ({e.error_type}): {e.message}"
     log.info("kb -> %d passages, top: %s", len(passages), passages[0]["section"] if passages else None)
     return knowledge.format_passages(disease, farming_mode, passages)
+
+@mcp.tool()
+def flag_for_expert_review(
+    image_path: Annotated[str, Field(description="Path of the photo that could not be diagnosed reliably.")],
+    yolo_output: Annotated[dict, Field(
+        description="The full dict returned by detect_tomato_diseases for this photo ({} if it failed)."
+    )],
+    reason: Annotated[str, Field(
+        description="Why a human is needed, with the numbers, e.g. 'c_max=0.31 < 0.45, no clear disease'."
+    )],
+) -> str:
+    """Send a case to the human expert validation queue (human-in-the-loop).
+
+    Call this when the diagnosis stays unreliable after investigation: very low
+    confidence (c_max < 0.45), no detection on a photo that shows symptoms, visual and
+    weather evidence that contradict each other, or a suspected virus (only a laboratory
+    test can confirm it). Never invent a diagnosis instead of calling this tool.
+
+    The photo is copied and saved with the YOLO output; an agronomist will label it, and
+    labelled photos are used to retrain YOLO later (active learning).
+
+    Returns a confirmation text with the case id: tell the farmer the case is under expert
+    review, give only the safe precautionary measures meanwhile (isolate the plant, remove
+    the worst leaves, no treatment at random), and do NOT recommend a treatment.
+    On error, returns a line starting with "ERROR (error_type):" (invalid_reason,
+    queue_unavailable).
+    """
+    log.info("flag_for_expert_review(image_path=%r, reason=%r)", image_path, reason)
+    try:
+        record = review.flag_case(image_path, yolo_output, reason)
+    except review.ReviewError as e:
+        log.warning("error %s: %s", e.error_type, e.message)
+        return f"ERROR ({e.error_type}): {e.message}"
+    log.info("review -> case %s saved", record["case_id"])
+    photo = "photo saved" if record["stored_image"] else "photo NOT found, only the YOLO output was saved"
+    return (f"Case {record['case_id']} added to the expert review queue ({photo}). "
+            f"Reason: {record['reason']}. An agronomist will examine it; until then, no treatment "
+            f"should be applied on the basis of this photo alone.")
+
 
 def main() -> None:
     setup_logging()
