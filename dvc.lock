@@ -31,8 +31,8 @@ stages:
       size: 4659
     - path: src/tomato_agent/data/prepare_dataset.py
       hash: md5
-      md5: 9a7b70ea41aea16e6b9876e268558126
-      size: 6848
+      md5: 577a7a2887ee840c2429b1ab0488f9b3
+      size: 6849
     outs:
     - path: data/processed/tomato/data.yaml
       hash: md5
@@ -52,3 +52,25 @@ stages:
       hash: md5
       md5: 032b0775cba40228f0bfb0d446339907
       size: 811
+  build_kb:
+    cmd: python -m tomato_agent.knowledge
+    deps:
+    - path: kb/sheets
+      hash: md5
+      md5: 39c1568fdb2e1fe33b1795104c195e7c.dir
+      size: 18911
+      nfiles: 9
+    - path: src/tomato_agent/classes.py
+      hash: md5
+      md5: 18edccfe14d60d3ee1bf36d8c8730d21
+      size: 3039
+    - path: src/tomato_agent/knowledge.py
+      hash: md5
+      md5: 0c77e031f639145c47a0b0b3e7b55431
+      size: 4560
+    outs:
+    - path: kb/chroma
+      hash: md5
+      md5: b924c4b79eed3b596e02a0ad8e24446e.dir
+      size: 737444
+      nfiles: 5

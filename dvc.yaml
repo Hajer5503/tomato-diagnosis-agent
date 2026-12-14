@@ -21,3 +21,12 @@ stages:
     metrics:
       - data/processed/tomato/stats.json:
           cache: false        # small JSON: committed to git so GitHub shows it
+  build_kb:
+    cmd: python -m tomato_agent.knowledge
+    deps:
+      - kb/sheets
+      - src/tomato_agent/knowledge.py
+      - src/tomato_agent/classes.py
+    outs:
+      - kb/chroma:
+          cache: false        # rebuilt in seconds from the sheets: no need to store a copy
