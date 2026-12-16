@@ -40,19 +40,19 @@ def test_no_rain_forecast_gives_none():
     assert s["hours_until_next_rain"] is None
 
 
-# ---------- disease_pressure ----------
+# ---------- disease_pressure (levels are in French: faible / moyen / élevé) ----------
 
 def test_pressure_pontoise_scenario():
     p = disease_pressure(get_weather("Pontoise", mode="simulated"))
-    assert p == {"late_blight_pressure": "high", "early_blight_pressure": "low",
-                 "treatment_washoff_risk": "high"}
+    assert p == {"late_blight_pressure": "élevé", "early_blight_pressure": "faible",
+                 "treatment_washoff_risk": "élevé"}
 
 
 def test_pressure_warm_dry_weather():
     p = disease_pressure(get_weather("Avignon", mode="simulated"))
-    assert p["late_blight_pressure"] == "low"
-    assert p["early_blight_pressure"] == "high"
-    assert p["treatment_washoff_risk"] == "low"
+    assert p["late_blight_pressure"] == "faible"
+    assert p["early_blight_pressure"] == "élevé"
+    assert p["treatment_washoff_risk"] == "faible"
 
 
 # ---------- modes and errors ----------
@@ -111,7 +111,7 @@ def test_live_mode_with_fake_api(monkeypatch):
     assert w["source"] == "open-meteo"
     assert w["location"] == "Pontoise (Île-de-France, FR)"
     assert w["hours_until_next_rain"] in (1, 2)  # rain 2 h after the 48-h mark
-    assert w["disease_pressure"]["late_blight_pressure"] == "high"
+    assert w["disease_pressure"]["late_blight_pressure"] == "élevé"
 
 
 def test_live_unknown_place(monkeypatch):

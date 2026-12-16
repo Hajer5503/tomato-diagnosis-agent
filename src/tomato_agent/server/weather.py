@@ -22,6 +22,9 @@ GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 HTTP_TIMEOUT_S = 8
 RAIN_THRESHOLD_MM = 0.2  # below this, an hour counts as dry
+# Levels are in French: they are shown to a French-speaking farmer, and English words
+# ("low", "high") used to leak into the agent's answers.
+LOW, MEDIUM, HIGH = "faible", "moyen", "élevé"
 
 
 class WeatherError(Exception):
@@ -74,24 +77,24 @@ def disease_pressure(w: dict) -> dict:
     t = w["temperature_mean_48h_c"]
     humid = w["humidity_mean_48h_pct"] >= 90 or w["hours_humidity_above_90_48h"] >= 10
     if 10 <= t <= 25 and humid:
-        late_blight = "high"
+        late_blight = HIGH
     elif 8 <= t <= 27 and w["humidity_mean_48h_pct"] >= 80:
-        late_blight = "medium"
+        late_blight = MEDIUM
     else:
-        late_blight = "low"
+        late_blight = LOW
 
     if 24 <= t <= 30 and w["humidity_mean_48h_pct"] >= 70:
-        early_blight = "high"
+        early_blight = HIGH
     elif 18 <= t <= 32:
-        early_blight = "medium"
+        early_blight = MEDIUM
     else:
-        early_blight = "low"
+        early_blight = LOW
 
     rain_in = w["hours_until_next_rain"]
     return {
         "late_blight_pressure": late_blight,
         "early_blight_pressure": early_blight,
-        "treatment_washoff_risk": "high" if rain_in is not None and rain_in <= 12 else "low",
+        "treatment_washoff_risk": HIGH if rain_in is not None and rain_in <= 12 else LOW,
     }
 
 

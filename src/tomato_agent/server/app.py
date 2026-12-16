@@ -61,7 +61,10 @@ def detect_tomato_diseases(
       - detections: list sorted by confidence, each with
           class (english key), class_fr (french name), confidence in [0, 1],
           bbox_norm [x1, y1, x2, y2] normalised to [0, 1], area_ratio (share of the image)
-      - affected_leaf_ratio: diseased leaf area / all detected leaf area, in [0, 1]
+      - diseased_share_of_visible_leaves: area of the boxes classified diseased / area of all
+          leaf boxes, in [0, 1]. It covers ONLY the leaves visible on this photo, not the whole
+          plant or field: a close-up of one sick leaf gives 1.0. Never present it as the
+          extent of the disease on the plant.
       - summary: top_class, second_class, c_max (best confidence),
           delta_c = c_max - confidence of the best DIFFERENT class, classes_ranked
     Classes: late_blight (mildiou), early_blight (alternariose), septoria_leaf_spot
@@ -101,8 +104,8 @@ def get_weather_context(
       - location, temperature_now_c, temperature_mean_48h_c, humidity_mean_48h_pct,
         hours_humidity_above_90_48h, rain_last_48h_mm, rain_next_24h_mm,
         max_rain_probability_next_24h_pct, hours_until_next_rain (null = no rain in 24 h)
-      - disease_pressure: late_blight_pressure and early_blight_pressure (low/medium/high),
-        treatment_washoff_risk (high if rain is expected within 12 h)
+      - disease_pressure: late_blight_pressure and early_blight_pressure (faible/moyen/élevé),
+        treatment_washoff_risk (élevé if rain is expected within 12 h, else faible)
     The pressures are rules of thumb that support the visual diagnosis; they never
     replace it.
 

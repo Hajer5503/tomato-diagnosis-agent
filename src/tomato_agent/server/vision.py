@@ -65,11 +65,12 @@ def summarize(detections: list[dict]) -> dict:
     }
 
 
-def affected_leaf_ratio(detections: list[dict]) -> float:
-    """Share of the detected leaf area that is diseased (approximation).
+def diseased_share_of_visible_leaves(detections: list[dict]) -> float:
+    """Share of the leaves VISIBLE ON THIS PHOTO that YOLO classifies as diseased (approximation).
 
     YOLO boxes surround whole leaves, not individual lesions, so this is
-    (area of diseased leaf boxes) / (area of all leaf boxes).
+    (area of diseased leaf boxes) / (area of all leaf boxes). It says nothing about the
+    rest of the plant or the field: a close-up of one sick leaf gives 1.0.
     """
     total = sum(d["area_ratio"] for d in detections)
     diseased = sum(d["area_ratio"] for d in detections if d["class"] != "healthy")
@@ -125,6 +126,6 @@ def detect(image_path: str | Path, weights: str | Path | None = None) -> dict:
         "image_size": [width, height],
         "n_detections": len(detections),
         "detections": detections,
-        "affected_leaf_ratio": affected_leaf_ratio(detections),
+        "diseased_share_of_visible_leaves": diseased_share_of_visible_leaves(detections),
         "summary": summarize(detections),
     }

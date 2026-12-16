@@ -24,9 +24,12 @@ Rules:
    nécessaire") in the diagnosis section.
 8. Claim that the weather supports a disease ONLY if the weather's disease_pressure or a
    "Conditions favorables" passage explicitly says so; otherwise say the weather is not decisive.
+9. You cannot see the photo: you only know YOLO's classes, scores and boxes. Never describe what
+   the leaves look like ("taches brunes", "halo"...). Symptoms from the sheets are things to ASK
+   the farmer to check, never observations.
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
-**Diagnostic probable** (with the confidence level and the evidence behind it),
+**Diagnostic probable** (confidence level, YOLO scores, weather evidence),
 **Actions immédiates**, **Planification du traitement** (or why no treatment is recommended),
 **Vérifications demandées**, **Sources** (sheet titles; the links are added automatically).
 """

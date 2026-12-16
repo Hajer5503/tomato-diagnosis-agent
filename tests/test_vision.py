@@ -7,9 +7,9 @@ from PIL import Image
 
 from tomato_agent.server.vision import (
     VisionError,
-    affected_leaf_ratio,
     check_image,
     detect,
+    diseased_share_of_visible_leaves,
     load_model,
     summarize,
 )
@@ -55,15 +55,15 @@ def test_french_names_in_ranking():
     assert s["classes_ranked"][0]["class_fr"] == "mildiou"
 
 
-# ---------- affected_leaf_ratio ----------
+# ---------- diseased_share_of_visible_leaves ----------
 
-def test_affected_leaf_ratio():
+def test_diseased_share_of_visible_leaves():
     detections = [det("late_blight", 0.8, area=0.3), det("healthy", 0.7, area=0.1)]
-    assert affected_leaf_ratio(detections) == pytest.approx(0.75)
+    assert diseased_share_of_visible_leaves(detections) == pytest.approx(0.75)
 
 
-def test_affected_leaf_ratio_without_detections():
-    assert affected_leaf_ratio([]) == 0.0
+def test_diseased_share_without_detections():
+    assert diseased_share_of_visible_leaves([]) == 0.0
 
 
 # ---------- errors the agent must be able to handle ----------
@@ -110,4 +110,4 @@ def test_detect_on_a_real_leaf():
         assert 0.0 <= d["confidence"] <= 1.0
         assert all(0.0 <= v <= 1.0 for v in d["bbox_norm"])
         assert d["class_fr"] != d["class"]  # every tomato class has a French name
-    assert 0.0 <= out["affected_leaf_ratio"] <= 1.0
+    assert 0.0 <= out["diseased_share_of_visible_leaves"] <= 1.0
