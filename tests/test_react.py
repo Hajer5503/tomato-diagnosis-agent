@@ -1,8 +1,12 @@
 """Tests for the ReAct loop, with a scripted fake LLM and fake tools (no API call, no model)."""
 
+
 import asyncio
 import json
 from types import SimpleNamespace
+
+import httpx
+import openai
 
 from tomato_agent.agent.react import FALLBACK_ANSWER, kb_source_urls, run_agent, to_openai_tools
 
@@ -166,3 +170,40 @@ def test_source_links_are_appended_by_code():
 def test_kb_source_urls_parsing():
     assert kb_source_urls("x\nSources : https://a ; https://b") == ["https://a", "https://b"]
     assert kb_source_urls("ERROR (unknown_disease): ...") == []
+
+def invalid_tool_call_error() -> openai.BadRequestError:
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    return openai.BadRequestError(
+        "Error code: 400 - Tool call validation failed: parameters for tool query_agronomy_kb "
+        "did not match schema", response=httpx.Response(400, request=request), body=None)
+
+
+class RejectingLLM:
+    """Raises the Groq 'tool call validation failed' error n times, then behaves like `then`."""
+
+    def __init__(self, failures: int, then=None):
+        self.failures, self.then = failures, then
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        if self.failures:
+            self.failures -= 1
+            raise invalid_tool_call_error()
+        return self.then.chat.completions.create(**kwargs)
+
+
+def test_rejected_tool_call_is_retried():
+    then = FakeLLM(
+        reply(None, tool_call("get_weather_context", location="Pontoise"),
+              tool_call("query_agronomy_kb", disease="mildiou", farming_mode="bio")),
+        reply("**Diagnostic probable** : mildiou."),
+    )
+    answer, trace = run(RejectingLLM(1, then), FakeTools(MODERATE))
+    assert answer.startswith("**Diagnostic probable** : mildiou.")
+    assert any(e.get("invalid_tool_call") for e in trace.events)
+
+
+def test_repeated_rejections_give_the_safe_fallback():
+    answer, trace = run(RejectingLLM(10), FakeTools(MODERATE))
+    assert answer == FALLBACK_ANSWER
+    assert sum(1 for e in trace.events if e.get("invalid_tool_call")) == 3

@@ -4,6 +4,7 @@ Turn 1 (perception) is done by code: YOLO runs, then the decision policy compute
 confidence regime. From then on the LLM leads, within guardrails:
     - it must call the tools the policy requires before it may answer;
     - flag_for_expert_review always receives the real photo path and YOLO output;
+    - a malformed tool call rejected by the API is reported to the LLM, which retries;
     - the loop stops after max_turns, with a safe fallback answer.
 Every step is recorded in a Trace (the spec's "journal des traces d'exécution").
 """
@@ -15,11 +16,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+import openai
+
 from tomato_agent.agent.policy import Thresholds, decide
 from tomato_agent.agent.prompts import SYSTEM_PROMPT, policy_message
 
 MAX_TURNS = 8
 MAX_NUDGES = 2
+MAX_INVALID_CALLS = 2
 FALLBACK_ANSWER = ("**Diagnostic probable** : impossible à établir de façon fiable.\n\n"
                    "**Actions immédiates** : isoler le plant, retirer les feuilles les plus atteintes "
                    "(hors compost), arroser au pied. Aucun traitement n'est recommandé.\n\n"
@@ -78,6 +82,12 @@ def with_source_links(answer: str, urls: list[str]) -> str:
     return answer.rstrip() + "\n\nLiens des fiches consultées : " + " ; ".join(urls)
 
 
+def is_invalid_tool_call(error: openai.BadRequestError) -> bool:
+    """True when the API rejected a malformed tool call (Groq: 'tool_use_failed')."""
+    text = str(error).lower()
+    return "tool call validation" in text or "tool_use_failed" in text
+
+
 def _parse_json(text: str) -> dict:
     try:
         value = json.loads(text)
@@ -119,11 +129,25 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
     called = {"detect_tomato_diseases"}
     source_urls: list[str] = []
     nudges = 0
+    invalid_calls = 0
 
     # ---- Turns 2..n: the LLM investigates with the tools ----
     for _ in range(max_turns):
-        response = llm.chat.completions.create(model=model, messages=messages, tools=tools.schemas,
-                                              tool_choice="auto", temperature=0)
+        try:
+            response = llm.chat.completions.create(model=model, messages=messages, tools=tools.schemas,
+                                                  tool_choice="auto", temperature=0)
+        except openai.BadRequestError as error:
+            if not is_invalid_tool_call(error):
+                raise  # a real configuration problem: let it surface
+            invalid_calls += 1
+            trace.add("guardrail", invalid_tool_call=str(error)[:500], attempt=invalid_calls)
+            if invalid_calls > MAX_INVALID_CALLS:
+                break  # the LLM keeps failing: safe fallback below
+            messages.append({"role": "system", "content":
+                             f"Your last tool call was rejected by the API: {str(error)[:300]}. "
+                             "Every tool call must include ALL required arguments, e.g. "
+                             "query_agronomy_kb(disease=..., farming_mode=...). Try again."})
+            continue
         msg = response.choices[0].message
 
         if msg.tool_calls:
@@ -169,5 +193,5 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
         return answer, trace
 
     trace.add("final_answer", text=FALLBACK_ANSWER, tools_called=sorted(called),
-              note=f"stopped after {max_turns} turns")
+              note=f"stopped after {max_turns} turns or {invalid_calls} rejected tool calls")
     return FALLBACK_ANSWER, trace

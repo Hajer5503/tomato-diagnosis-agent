@@ -17,7 +17,7 @@ import openai
 from dotenv import load_dotenv
 
 from tomato_agent.agent.mcp_client import connect_tools
-from tomato_agent.agent.policy import load_thresholds
+from tomato_agent.agent.policy import load_known_confusions, load_thresholds
 from tomato_agent.agent.react import run_agent
 
 DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
@@ -37,8 +37,12 @@ def make_llm() -> tuple[openai.OpenAI, str]:
 async def diagnose(image: str, message: str, policy_file: str) -> tuple[str, Path]:
     llm, model = make_llm()
     thresholds = load_thresholds(policy_file)
+    confusions = load_known_confusions()
+    if not confusions:
+        print("WARNING: no known confusions loaded (configs/known_confusions.yaml missing or empty).",
+              file=sys.stderr)
     async with connect_tools() as tools:
-        answer, trace = await run_agent(llm, model, tools, image, message, thresholds)
+        answer, trace = await run_agent(llm, model, tools, image, message, thresholds, confusions)
     return answer, trace.save(TRACE_DIR)
 
 
