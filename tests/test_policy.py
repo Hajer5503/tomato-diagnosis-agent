@@ -118,8 +118,7 @@ def test_inconsistent_thresholds_are_rejected(tmp_path):
 
 def test_first_live_run_case_septoria_alone():
     # Real case: val_0000.jpg is bacterial spot, YOLO said septoria 0.74 and nothing else.
-    confusions = load_known_confusions("configs/known_confusions.yaml")
-    d = decide(yolo(("septoria_leaf_spot", 0.74)), known_confusions=confusions)
+    d = decide(yolo(("septoria_leaf_spot", 0.74)), known_confusions={"septoria_leaf_spot": "bacterial_spot"})
     assert d.regime == "moderate"
     assert d.second_candidate == "bacterial_spot"
     assert "2-3 mm" in d.questions_for_farmer[1]  # the bacterial spot check

@@ -1,0 +1,58 @@
+{
+  "counts": {
+    "bacterial_spot": {
+      "septoria_leaf_spot": 5,
+      "bacterial_spot": 7,
+      "leaf_mold": 1,
+      "missed": 1
+    },
+    "septoria_leaf_spot": {
+      "septoria_leaf_spot": 15,
+      "missed": 4,
+      "bacterial_spot": 4,
+      "early_blight": 1
+    },
+    "early_blight": {
+      "early_blight": 7,
+      "late_blight": 3,
+      "bacterial_spot": 2,
+      "missed": 5,
+      "septoria_leaf_spot": 1
+    },
+    "yellow_leaf_curl_virus": {
+      "yellow_leaf_curl_virus": 26,
+      "healthy": 4,
+      "missed": 11,
+      "mosaic_virus": 1
+    },
+    "late_blight": {
+      "late_blight": 12,
+      "bacterial_spot": 1,
+      "early_blight": 1
+    },
+    "healthy": {
+      "healthy": 15,
+      "missed": 11,
+      "late_blight": 1
+    },
+    "leaf_mold": {
+      "leaf_mold": 11,
+      "missed": 5
+    },
+    "mosaic_virus": {
+      "mosaic_virus": 12,
+      "missed": 12,
+      "leaf_mold": 2,
+      "yellow_leaf_curl_virus": 4,
+      "healthy": 6
+    }
+  },
+  "known_confusions": {
+    "septoria_leaf_spot": {
+      "mistaken_for": "bacterial_spot",
+      "share": 0.36,
+      "boxes": 5,
+      "true_boxes": 14
+    }
+  }
+}
