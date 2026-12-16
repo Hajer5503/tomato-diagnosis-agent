@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import openai
 
-from tomato_agent.agent.react import FALLBACK_ANSWER, kb_source_urls, run_agent, to_openai_tools
+from tomato_agent.agent.react import FALLBACK_ANSWER, kb_source_urls, kb_warnings, run_agent, to_openai_tools
 
 MODERATE = {"status": "ok", "summary": {"c_max": 0.61, "delta_c": 0.07, "classes_ranked": [
     {"class": "late_blight", "confidence": 0.61}, {"class": "early_blight", "confidence": 0.54}]}}
@@ -207,3 +207,28 @@ def test_repeated_rejections_give_the_safe_fallback():
     answer, trace = run(RejectingLLM(10), FakeTools(MODERATE))
     assert answer == FALLBACK_ANSWER
     assert sum(1 for e in trace.events if e.get("invalid_tool_call")) == 3
+
+
+def test_sheet_warnings_are_appended_by_code():
+    class KbTools(FakeTools):
+        async def call(self, name, arguments):
+            if name == "query_agronomy_kb":
+                self.calls.append((name, arguments))
+                return ("Fiches...\nAvertissements : Rare en France : à confirmer.\n"
+                        "Sources : https://ephytia.inrae.fr/a")
+            return await super().call(name, arguments)
+
+    llm = FakeLLM(
+        reply(None, tool_call("get_weather_context", location="Pontoise"),
+              tool_call("query_agronomy_kb", disease="septoriose", farming_mode="bio")),
+        reply("**Diagnostic probable** : septoriose."),
+    )
+    answer, trace = run(llm, KbTools(MODERATE))
+    assert "**Avertissements des fiches**\n- Rare en France : à confirmer." in answer
+    assert answer.index("Avertissements des fiches") < answer.index("Liens des fiches")
+    assert trace.events[-1]["warnings"] == ["Rare en France : à confirmer."]
+
+
+def test_kb_warnings_parsing():
+    assert kb_warnings("x\nAvertissements : a ; b\nSources : https://a") == ["a", "b"]
+    assert kb_warnings("x\nSources : https://a") == []

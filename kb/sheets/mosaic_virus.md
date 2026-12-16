@@ -2,6 +2,9 @@
 disease: mosaic_virus
 title: Mosaïque de la tomate (ToMV, ToBRFV et virus apparentés)
 last_reviewed: 2026-12-14
+warnings:
+  - "Un diagnostic de virus sur photo reste incertain : une analyse en laboratoire est nécessaire."
+  - "En cas de suspicion de ToBRFV (organisme réglementé), se rapprocher de la FREDON ou du SRAL."
 sources:
   - https://gd.eppo.int/reporting/article-8026
   - https://www.semae.fr/uploads/4_Info-phyto-n4_DQCO__.pdf

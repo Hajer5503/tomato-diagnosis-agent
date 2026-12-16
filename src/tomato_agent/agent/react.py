@@ -5,6 +5,7 @@ confidence regime. From then on the LLM leads, within guardrails:
     - it must call the tools the policy requires before it may answer;
     - flag_for_expert_review always receives the real photo path and YOLO output;
     - a malformed tool call rejected by the API is reported to the LLM, which retries;
+    - the sheets' warnings and source links are appended to the answer by code;
     - the loop stops after max_turns, with a safe fallback answer.
 Every step is recorded in a Trace (the spec's "journal des traces d'exécution").
 """
@@ -75,6 +76,21 @@ def kb_source_urls(kb_result: str) -> list[str]:
     return []
 
 
+def kb_warnings(kb_result: str) -> list[str]:
+    """Warnings from a query_agronomy_kb result (line 'Avertissements : w1 ; w2')."""
+    for line in kb_result.splitlines():
+        if line.startswith("Avertissements : "):
+            return [w.strip() for w in line.removeprefix("Avertissements : ").split(" ; ") if w.strip()]
+    return []
+
+
+def with_warnings(answer: str, warnings: list[str]) -> str:
+    """Append the sheets' warnings by code: the LLM tends to leave them out."""
+    if not warnings:
+        return answer
+    return answer.rstrip() + "\n\n**Avertissements des fiches**\n" + "\n".join(f"- {w}" for w in warnings)
+
+
 def with_source_links(answer: str, urls: list[str]) -> str:
     """Append the knowledge-base links by code: the LLM must not be trusted to copy URLs."""
     if not urls:
@@ -128,6 +144,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
     allowed = {s["function"]["name"] for s in tools.schemas}
     called = {"detect_tomato_diseases"}
     source_urls: list[str] = []
+    warnings: list[str] = []
     nudges = 0
     invalid_calls = 0
 
@@ -171,6 +188,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                     called.add(name)
                     if name == "query_agronomy_kb":
                         source_urls += [u for u in kb_source_urls(result) if u not in source_urls]
+                        warnings += [w for w in kb_warnings(result) if w not in warnings]
                 logged_args = {k: v for k, v in args.items() if k != "yolo_output"}
                 trace.add("tool_call", name=name, arguments=logged_args)
                 trace.add("tool_result", name=name, result=result[:1500])
@@ -188,8 +206,9 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                              "Call them now, then write the final answer."})
             continue
 
-        answer = with_source_links(msg.content or FALLBACK_ANSWER, source_urls)
-        trace.add("final_answer", text=answer, tools_called=sorted(called), missing_tools=missing)
+        answer = with_source_links(with_warnings(msg.content or FALLBACK_ANSWER, warnings), source_urls)
+        trace.add("final_answer", text=answer, tools_called=sorted(called), missing_tools=missing,
+                  warnings=warnings)
         return answer, trace
 
     trace.add("final_answer", text=FALLBACK_ANSWER, tools_called=sorted(called),

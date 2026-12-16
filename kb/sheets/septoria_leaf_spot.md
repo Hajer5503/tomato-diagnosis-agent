@@ -2,6 +2,8 @@
 disease: septoria_leaf_spot
 title: Septoriose de la tomate (Septoria lycopersici)
 last_reviewed: 2026-12-14
+warnings:
+  - "La septoriose semble peu se manifester actuellement en France (INRAE) : ce diagnostic mérite une confirmation."
 sources:
   - https://ephytia.inrae.fr/en/C/20871/Tomate-Septoriose-Septoria-lycopersici
   - https://blogs.cornell.edu/livegpath/?p=50

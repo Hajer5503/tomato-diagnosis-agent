@@ -1,6 +1,7 @@
 """Agronomy knowledge base: technical sheets (kb/sheets/*.md) indexed in ChromaDB.
 
-Each sheet is one disease, with the sources it was checked against (front matter).
+Each sheet is one disease, with the sources it was checked against (front matter),
+and optional warnings that must always reach the farmer (e.g. "rare en France").
 Each '## [mode] Title' section becomes one searchable chunk,
 tagged with the disease and the farming mode it applies to:
     [bio]           organic farming only
@@ -59,6 +60,9 @@ def parse_sheet(path: Path) -> list[dict]:
         raise SheetError(f"{path.name}: needs a 'sources' list of https:// links (validated sheets only)")
     if "last_reviewed" not in meta:
         raise SheetError(f"{path.name}: missing 'last_reviewed' date")
+    warnings = meta.get("warnings") or []
+    if not isinstance(warnings, list) or not all(isinstance(w, str) and w.strip() for w in warnings):
+        raise SheetError(f"{path.name}: 'warnings' must be a list of sentences")
 
     sections = list(_SECTION.finditer(body))
     if not sections:
@@ -76,8 +80,9 @@ def parse_sheet(path: Path) -> list[dict]:
             "text": f"{meta['title']} — {match['title']}\n{content}",
             "metadata": {"disease": meta["disease"], "farming_mode": mode,
                          "section": match["title"], "source": meta["title"],
-                         # Chroma metadata must be plain text: the URL list is joined
+                         # Chroma metadata must be plain text: lists are joined with " | "
                          "source_urls": " | ".join(sources),
+                         "warnings": " | ".join(warnings),
                          "last_reviewed": str(meta["last_reviewed"])},
         })
     return chunks
@@ -161,6 +166,8 @@ def search(disease: str, farming_mode: str, question: str = "", db_dir: Path | N
             "farming_mode": meta["farming_mode"],
             "text": text.split("\n", 1)[-1],  # drop the title line, already in 'source'
             "source_urls": meta["source_urls"].split(" | "),
+            # .get(): an index built before warnings existed still works (no warnings)
+            "warnings": [w for w in meta.get("warnings", "").split(" | ") if w],
             "last_reviewed": meta["last_reviewed"],
             "relevance": round(1 - distance, 3),  # cosine distance -> similarity
         })
@@ -168,16 +175,19 @@ def search(disease: str, farming_mode: str, question: str = "", db_dir: Path | N
 
 
 def format_passages(disease: str, farming_mode: str, passages: list[dict]) -> str:
-    """Plain-text answer for the LLM: each passage with its section, then the source links."""
+    """Plain-text answer for the LLM: each passage, then the sheets' warnings, then the source links."""
     key = normalize_disease_name(disease)
     mode = normalize_farming_mode(farming_mode)
     lines = [f"Fiches techniques validées — {FRENCH_NAMES[key]} — mode {mode}",
              f"{len(passages)} passages, du plus pertinent au moins pertinent.", ""]
-    urls = []
+    urls, warnings = [], []
     for p in passages:
         lines += [f"[{p['source']} — {p['section']}] ({p['farming_mode']})", p["text"], ""]
         urls += [u for u in p["source_urls"] if u not in urls]
-    lines.append("Sources : " + " ; ".join(urls))
+        warnings += [w for w in p.get("warnings", []) if w not in warnings]
+    if warnings:
+        lines.append("Avertissements : " + " ; ".join(warnings))
+    lines.append("Sources : " + " ; ".join(urls))  # must stay the last line (read by the agent)
     return "\n".join(lines)
 
 

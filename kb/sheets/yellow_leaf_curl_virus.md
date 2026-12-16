@@ -2,6 +2,8 @@
 disease: yellow_leaf_curl_virus
 title: Maladie des feuilles jaunes en cuillère de la tomate (TYLCV)
 last_reviewed: 2026-12-14
+warnings:
+  - "Un diagnostic de virus sur photo reste incertain : une analyse en laboratoire est nécessaire."
 sources:
   - https://rnqp.eppo.int/recommendations/summarysheet_host?id=1432
   - https://pra.eppo.int/pra/7a8853d8-5cdc-4ad5-94b1-0b112bd94a23

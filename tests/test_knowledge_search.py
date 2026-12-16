@@ -71,3 +71,14 @@ def test_formatted_answer_ends_with_sources(kb):
     text = format_passages("mildiou", "bio", search("mildiou", "bio", db_dir=kb))
     assert text.startswith("Fiches techniques validées — mildiou — mode bio")
     assert text.splitlines()[-1].startswith("Sources : https://")
+
+def test_formatted_answer_lists_the_warnings(kb):
+    text = format_passages("septoriose", "bio", search("septoriose", "bio", db_dir=kb))
+    warning_line = next(line for line in text.splitlines() if line.startswith("Avertissements : "))
+    assert "France" in warning_line
+    assert text.splitlines()[-1].startswith("Sources : https://")  # still the last line
+
+
+def test_no_warning_line_when_the_sheets_have_none(kb):
+    text = format_passages("mildiou", "bio", search("mildiou", "bio", db_dir=kb))
+    assert "Avertissements" not in text

@@ -96,3 +96,31 @@ def test_rebuild_replaces_old_index(tmp_path, offline_embedding):
     collection = chromadb.PersistentClient(path=str(db)).get_collection(
         COLLECTION, embedding_function=offline_embedding)
     assert collection.count() == first == second  # no duplicates after a rebuild
+
+# ---------- warnings: sentences the agent must always pass on to the farmer ----------
+
+def test_sheet_warnings_are_stored_in_every_chunk(tmp_path):
+    path = write_sheet(tmp_path, f"---\ndisease: septoria_leaf_spot\ntitle: S\n{FRONT_EXTRA}"
+                                 'warnings:\n  - "Rare en France."\n  - "A confirmer."\n---\n'
+                                 "## [both] Symptômes\nx\n\n## [bio] Traitement\ny\n")
+    assert [c["metadata"]["warnings"] for c in parse_sheet(path)] == ["Rare en France. | A confirmer."] * 2
+
+
+def test_sheet_without_warnings_is_valid(tmp_path):
+    path = write_sheet(tmp_path, f"---\ndisease: late_blight\ntitle: M\n{FRONT_EXTRA}---\n## [both] S\nx\n")
+    assert parse_sheet(path)[0]["metadata"]["warnings"] == ""
+
+
+def test_warnings_must_be_a_list_of_sentences(tmp_path):
+    path = write_sheet(tmp_path, f"---\ndisease: late_blight\ntitle: M\n{FRONT_EXTRA}"
+                                 "warnings: rare\n---\n## [both] S\nx\n")
+    with pytest.raises(SheetError, match="warnings"):
+        parse_sheet(path)
+
+
+def test_real_sheets_carry_the_key_warnings():
+    chunks = load_sheets(SHEETS)
+    warnings = {c["metadata"]["disease"]: c["metadata"]["warnings"] for c in chunks}
+    assert "France" in warnings["septoria_leaf_spot"]
+    assert "laboratoire" in warnings["mosaic_virus"]
+    assert "laboratoire" in warnings["yellow_leaf_curl_virus"]
