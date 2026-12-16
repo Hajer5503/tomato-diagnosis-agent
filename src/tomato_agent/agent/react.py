@@ -5,6 +5,7 @@ confidence regime. From then on the LLM leads, within guardrails:
     - it must call the tools the policy requires before it may answer;
     - flag_for_expert_review always receives the real photo path and YOLO output;
     - a malformed tool call rejected by the API is reported to the LLM, which retries;
+    - a summary computed by code (confidence, treatment rule, rain timing) opens the answer;
     - the sheets' warnings and source links are appended to the answer by code;
     - the loop stops after max_turns, with a safe fallback answer.
 Every step is recorded in a Trace (the spec's "journal des traces d'exécution").
@@ -20,7 +21,7 @@ from typing import Protocol
 import openai
 
 from tomato_agent.agent.policy import Thresholds, decide
-from tomato_agent.agent.prompts import SYSTEM_PROMPT, policy_message
+from tomato_agent.agent.prompts import SYSTEM_PROMPT, computed_summary, policy_message
 
 MAX_TURNS = 8
 MAX_NUDGES = 2
@@ -145,6 +146,8 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
     called = {"detect_tomato_diseases"}
     source_urls: list[str] = []
     warnings: list[str] = []
+    weather: dict | None = None
+    rain_noted = False
     nudges = 0
     invalid_calls = 0
 
@@ -189,10 +192,18 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                     if name == "query_agronomy_kb":
                         source_urls += [u for u in kb_source_urls(result) if u not in source_urls]
                         warnings += [w for w in kb_warnings(result) if w not in warnings]
+                    if name == "get_weather_context":
+                        weather = _parse_json(result)
                 logged_args = {k: v for k, v in args.items() if k != "yolo_output"}
                 trace.add("tool_call", name=name, arguments=logged_args)
                 trace.add("tool_result", name=name, result=result[:1500])
                 messages.append({"role": "tool", "tool_call_id": tc.id, "content": result})
+            rain_soon = (weather or {}).get("disease_pressure", {}).get("treatment_washoff_risk") == "élevé"
+            if rain_soon and not rain_noted:  # said once, right after the weather result
+                rain_noted = True
+                messages.append({"role": "system", "content":
+                                 "Computed from the weather: rain is expected within 12 h. Any spray "
+                                 "must be planned AFTER the rain, on dry foliage."})
             continue
 
         # The LLM wants to answer: first check the policy's required tools were called.
@@ -206,7 +217,8 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                              "Call them now, then write the final answer."})
             continue
 
-        answer = with_source_links(with_warnings(msg.content or FALLBACK_ANSWER, warnings), source_urls)
+        answer = computed_summary(decision, weather) + "\n\n" + (msg.content or FALLBACK_ANSWER)
+        answer = with_source_links(with_warnings(answer, warnings), source_urls)
         trace.add("final_answer", text=answer, tools_called=sorted(called), missing_tools=missing,
                   warnings=warnings)
         return answer, trace

@@ -33,4 +33,4 @@ def test_corrupted_photo_end_to_end(tmp_path):
     case = json.loads((queue / "queue.jsonl").read_text(encoding="utf-8"))
     assert case["reason"] == "image illisible"
     assert case["yolo_output"]["error_type"] == "invalid_image"  # the real YOLO output, not the LLM's
-    assert answer.startswith("**Diagnostic probable**")
+    assert answer.startswith("**Synthèse calculée")

@@ -1,6 +1,5 @@
 """Tests for the ReAct loop, with a scripted fake LLM and fake tools (no API call, no model)."""
 
-
 import asyncio
 import json
 from types import SimpleNamespace
@@ -8,7 +7,13 @@ from types import SimpleNamespace
 import httpx
 import openai
 
-from tomato_agent.agent.react import FALLBACK_ANSWER, kb_source_urls, kb_warnings, run_agent, to_openai_tools
+from tomato_agent.agent.react import (
+    FALLBACK_ANSWER,
+    kb_source_urls,
+    kb_warnings,
+    run_agent,
+    to_openai_tools,
+)
 
 MODERATE = {"status": "ok", "summary": {"c_max": 0.61, "delta_c": 0.07, "classes_ranked": [
     {"class": "late_blight", "confidence": 0.61}, {"class": "early_blight", "confidence": 0.54}]}}
@@ -71,7 +76,8 @@ def test_spec_scenario_pontoise():
     tools = FakeTools(MODERATE)
     answer, trace = run(llm, tools)
 
-    assert answer.startswith("**Diagnostic probable**")
+    assert answer.startswith("**Synthèse calculée")
+    assert "**Diagnostic probable**" in answer
     assert [name for name, _ in tools.calls] == [
         "detect_tomato_diseases", "get_weather_context", "query_agronomy_kb"]
     decision = next(e for e in trace.events if e["kind"] == "policy_decision")
@@ -150,6 +156,8 @@ def test_mcp_tools_are_converted_to_openai_format():
     assert to_openai_tools([mcp_tool]) == [{"type": "function", "function": {
         "name": "get_weather_context", "description": "Weather.",
         "parameters": {"type": "object", "properties": {}}}}]
+
+
 def test_source_links_are_appended_by_code():
     class KbTools(FakeTools):
         async def call(self, name, arguments):
@@ -170,6 +178,34 @@ def test_source_links_are_appended_by_code():
 def test_kb_source_urls_parsing():
     assert kb_source_urls("x\nSources : https://a ; https://b") == ["https://a", "https://b"]
     assert kb_source_urls("ERROR (unknown_disease): ...") == []
+
+
+def test_sheet_warnings_are_appended_by_code():
+    class KbTools(FakeTools):
+        async def call(self, name, arguments):
+            if name == "query_agronomy_kb":
+                self.calls.append((name, arguments))
+                return ("Fiches...\nAvertissements : Rare en France : à confirmer.\n"
+                        "Sources : https://ephytia.inrae.fr/a")
+            return await super().call(name, arguments)
+
+    llm = FakeLLM(
+        reply(None, tool_call("get_weather_context", location="Pontoise"),
+              tool_call("query_agronomy_kb", disease="septoriose", farming_mode="bio")),
+        reply("**Diagnostic probable** : septoriose."),
+    )
+    answer, trace = run(llm, KbTools(MODERATE))
+    assert "**Avertissements des fiches**\n- Rare en France : à confirmer." in answer
+    assert answer.index("Avertissements des fiches") < answer.index("Liens des fiches")
+    assert trace.events[-1]["warnings"] == ["Rare en France : à confirmer."]
+
+
+def test_kb_warnings_parsing():
+    assert kb_warnings("x\nAvertissements : a ; b\nSources : https://a") == ["a", "b"]
+    assert kb_warnings("x\nSources : https://a") == []
+
+
+# ---------- malformed tool calls rejected by the API ----------
 
 def invalid_tool_call_error() -> openai.BadRequestError:
     request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
@@ -199,7 +235,7 @@ def test_rejected_tool_call_is_retried():
         reply("**Diagnostic probable** : mildiou."),
     )
     answer, trace = run(RejectingLLM(1, then), FakeTools(MODERATE))
-    assert answer.startswith("**Diagnostic probable** : mildiou.")
+    assert "**Diagnostic probable** : mildiou." in answer
     assert any(e.get("invalid_tool_call") for e in trace.events)
 
 
@@ -209,26 +245,24 @@ def test_repeated_rejections_give_the_safe_fallback():
     assert sum(1 for e in trace.events if e.get("invalid_tool_call")) == 3
 
 
-def test_sheet_warnings_are_appended_by_code():
-    class KbTools(FakeTools):
+# ---------- the code-computed summary and the rain rule ----------
+
+def test_summary_opens_the_answer_and_rain_is_announced_to_the_llm():
+    class RainyTools(FakeTools):
         async def call(self, name, arguments):
-            if name == "query_agronomy_kb":
+            if name == "get_weather_context":
                 self.calls.append((name, arguments))
-                return ("Fiches...\nAvertissements : Rare en France : à confirmer.\n"
-                        "Sources : https://ephytia.inrae.fr/a")
+                return json.dumps({"status": "ok", "hours_until_next_rain": 6,
+                                   "disease_pressure": {"treatment_washoff_risk": "élevé"}})
             return await super().call(name, arguments)
 
     llm = FakeLLM(
         reply(None, tool_call("get_weather_context", location="Pontoise"),
-              tool_call("query_agronomy_kb", disease="septoriose", farming_mode="bio")),
-        reply("**Diagnostic probable** : septoriose."),
+              tool_call("query_agronomy_kb", disease="mildiou", farming_mode="bio")),
+        reply("**Diagnostic probable** : mildiou."),
     )
-    answer, trace = run(llm, KbTools(MODERATE))
-    assert "**Avertissements des fiches**\n- Rare en France : à confirmer." in answer
-    assert answer.index("Avertissements des fiches") < answer.index("Liens des fiches")
-    assert trace.events[-1]["warnings"] == ["Rare en France : à confirmer."]
-
-
-def test_kb_warnings_parsing():
-    assert kb_warnings("x\nAvertissements : a ; b\nSources : https://a") == ["a", "b"]
-    assert kb_warnings("x\nSources : https://a") == []
+    answer, _ = run(llm, RainyTools(MODERATE))
+    assert answer.startswith("**Synthèse calculée")
+    assert "pluie attendue dans environ 6 h" in answer
+    rain_notes = [m for m in llm.sent[-1] if m["role"] == "system" and "AFTER the rain" in m["content"]]
+    assert len(rain_notes) == 1  # told once, right after the weather result

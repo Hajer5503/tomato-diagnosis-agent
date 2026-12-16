@@ -1,7 +1,9 @@
 """Instructions given to the LLM: the fixed system prompt, and the per-photo policy message."""
 
-from tomato_agent.agent.policy import Decision
+from tomato_agent.agent.policy import VIRUSES, Decision
 from tomato_agent.classes import FRENCH_NAMES
+
+LEVELS = {"high": "élevé", "moderate": "modéré", "low": "faible"}
 
 SYSTEM_PROMPT = """\
 You are an agronomist assistant helping tomato growers diagnose leaf diseases from a photo.
@@ -18,15 +20,21 @@ Rules:
 4. If a tool returns an error, say so plainly and adapt (e.g. weather unavailable: give no
    advice that depends on the rain forecast).
 5. Before each tool call, write one short sentence explaining why you call it.
-6. A YOLO score is NOT a probability: never write it as a percentage. Say "confiance élevée /
-   modérée / faible" and give the raw score (e.g. "score 0.74").
+6. Your answer will START with a summary computed by code (confidence level, competing
+   hypothesis, treatment rule, rain timing). Never contradict it: never state another confidence
+   level, never give a confidence to a hypothesis YOLO did not score, and never write a YOLO score
+   as a percentage (it is NOT a probability).
 7. Report every warning found in the passages (e.g. "rare en France", "analyse en laboratoire
    nécessaire") in the diagnosis section.
-8. Claim that the weather supports a disease ONLY if the weather's disease_pressure or a
+8. Claim that the weather supports a disease ONLY if the weather's disease pressure or a
    "Conditions favorables" passage explicitly says so; otherwise say the weather is not decisive.
 9. You cannot see the photo: you only know YOLO's classes, scores and boxes. Never describe what
    the leaves look like ("taches brunes", "halo"...). Symptoms from the sheets are things to ASK
    the farmer to check, never observations.
+10. Name diseases with the French names of the POLICY DECISION (e.g. "gale bactérienne") and
+   products exactly as the passages do (e.g. "cuivre autorisé en agriculture biologique"): never
+   add a formulation, a dose or a delay the passages do not give. Never write tool field names,
+   English class keys (e.g. septoria_leaf_spot) or the symbols c_max / delta_c.
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
 **Diagnostic probable** (confidence level, YOLO scores, weather evidence),
@@ -77,4 +85,53 @@ def policy_message(decision: Decision) -> str:
     if decision.questions_for_farmer:
         lines.append("Ask the farmer these questions in your answer:")
         lines += [f"  * {q}" for q in decision.questions_for_farmer]
+    return "\n".join(lines)
+
+
+def computed_summary(decision: Decision, weather: dict | None = None) -> str:
+    """The facts the farmer must read exactly, written by code at the top of the answer.
+
+    In live runs the LLM once wrote "confiance élevée" for a moderate case, and once forgot
+    the rain timing: whatever must be exact is not left to the LLM.
+    """
+    level = LEVELS[decision.regime]
+    top = FRENCH_NAMES.get(decision.diagnosis, decision.diagnosis)
+    second = FRENCH_NAMES.get(decision.second_candidate, decision.second_candidate)
+
+    if decision.regime == "low" and decision.c_max > 0:
+        confidence = f"{level} (score maximal {decision.c_max:.2f}), aucun diagnostic fiable"
+    elif decision.regime == "low":
+        confidence = f"{level}, aucune maladie reconnue de façon fiable sur cette photo"
+    else:
+        confidence = f"{level}, {top} (score {decision.c_max:.2f})"
+    lines = ["**Synthèse calculée (modèle de vision + règles de décision)**",
+             f"- Niveau de confiance : {confidence}."]
+
+    if decision.regime == "moderate" and second:
+        c_second = round(decision.c_max - decision.delta_c, 3)
+        if c_second > 0:
+            lines.append(f"- Hypothèse concurrente : {second} (score {c_second:.2f}).")
+        else:
+            lines.append(f"- Hypothèse concurrente : {second}, non détectée, mais le modèle prédit "
+                         f"souvent « {top} » à sa place (données de validation).")
+
+    if decision.allow_treatment == "yes":
+        lines.append("- Traitement : possible, selon les fiches techniques.")
+    elif decision.allow_treatment == "conditional":
+        lines.append("- Traitement : seulement si les vérifications demandées confirment une hypothèse.")
+    elif decision.diagnosis in VIRUSES:
+        lines.append("- Traitement : aucun (suspicion de virus, à confirmer par une analyse en laboratoire).")
+    else:
+        lines.append("- Traitement : aucun traitement recommandé.")
+    if "flag_for_expert_review" in decision.required_tools:
+        lines.append("- Examen par un expert demandé.")
+
+    if decision.allow_treatment != "no" and weather is not None:
+        if weather.get("status") != "ok":
+            lines.append("- Météo : indisponible, aucun conseil ne dépend donc de la pluie.")
+        elif weather.get("disease_pressure", {}).get("treatment_washoff_risk") == "élevé":
+            lines.append(f"- Météo : pluie attendue dans environ {weather.get('hours_until_next_rain')} h, "
+                         "tout traitement doit attendre la fin de la pluie, sur feuillage sec.")
+        else:
+            lines.append("- Météo : pas de pluie annoncée dans les 12 h.")
     return "\n".join(lines)
