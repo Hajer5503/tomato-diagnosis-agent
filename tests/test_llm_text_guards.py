@@ -192,3 +192,27 @@ def test_empty_section_check_passes_filled_sections():
                          "**Diagnostic probable**  \nConfiance modérée.\n\n"
                          "**Actions immédiates**  \n- Isoler.")
     assert checks["no_empty_section"]["passed"] is True
+
+
+def test_clean_llm_text_removes_heading_with_no_text_under_it():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("**Diagnostic probable**  \n\n**Actions immédiates**  \n- Isoler le plant.")
+    assert "**Diagnostic probable**" not in out
+    assert "**Actions immédiates**" in out and "- Isoler le plant." in out
+
+
+def test_clean_llm_text_keeps_headings_that_have_text():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    text = "**Diagnostic probable**  \nConfiance modérée.\n\n**Actions immédiates**  \n- Isoler."
+    assert clean(text) == text
+
+
+def test_clean_llm_text_regime_tag_with_capital_letter_does_not_crash():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    assert "niveau faible" in clean("Régime : Low – aucune recommandation.")
+
+
+def test_clean_llm_text_removes_yolo_score_assignment():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("confiance modérée, YOLO score = 0.755, humidité moyenne = 93 %")
+    assert "score =" not in out and "humidité moyenne = 93 %" in out

@@ -42,6 +42,8 @@ Rules:
    seen). Ask only for what is still missing.
 13. Never strengthen what a sheet says: copy its wording ("principal moyen de lutte", "recommandé")
    and never add "seul", "toujours" or "jamais" unless the passage itself says so.
+14. Every heading you write must be followed by text under it. If you have nothing to say under a
+   heading, leave the heading out entirely.
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
 **Diagnostic probable** (confidence level, YOLO scores, weather evidence),
@@ -109,9 +111,11 @@ _KEY_IN_PARENS = re.compile(r"\s*\((" + "|".join(CLASS_NAMES) + r")\)")
 _BARE_KEY = re.compile(r"\b(" + "|".join(CLASS_NAMES) + r")\b")
 _CONFIDENCE_TAG = re.compile(r"\s*\(confidence = [\d.,]+\)")  # live run: "(confidence = 0.441)"
 _REGIME_TAG = re.compile(r"régime\s*(?:=|:)?\s*(high|moderate|low)", re.IGNORECASE)  # "Régime : low"
-_SCORE_ASSIGN = re.compile(r"\b(?:c_max|delta_c)\s*=\s*[\d.,]+\s*(?:,\s*)?")  # bare "c_max = 0.69, "
+_SCORE_ASSIGN = re.compile(r"\b(?:YOLO\s+)?(?:score|c_max|delta_c)\s*=\s*[\d.,]+\s*(?:,\s*)?")
+# bare "c_max = 0.69, " and "YOLO score = 0.755, "
 # The sheets say "principal moyen de lutte"; the LLM wrote "seul" (live run, weather-down case).
 _SEUL_MOYEN = re.compile(r"le seul moyen de lutte")
+_EMPTY_HEADER = re.compile(r"(?:\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")  # heading with no text
 _SCORE_PAREN = re.compile(r"\s*\([^()\n]*\b(?:c_max|delta_c)\b[^()\n]*\)")  # "(c_max = 0.69, ...)"
 
 
@@ -126,7 +130,8 @@ def clean_llm_text(text: str) -> str:
     text = _SCORE_PAREN.sub("", text)
     text = _SCORE_ASSIGN.sub("", text)
     text = _SEUL_MOYEN.sub("le principal moyen de lutte", text)
-    text = _REGIME_TAG.sub(lambda m: f"niveau {LEVELS[m.group(1)]}", text)
+    text = _EMPTY_HEADER.sub("", text)
+    text = _REGIME_TAG.sub(lambda m: f"niveau {LEVELS[m.group(1).lower()]}", text)
     return _BARE_KEY.sub(lambda m: FRENCH_NAMES[m.group(1)], text)
 
 
