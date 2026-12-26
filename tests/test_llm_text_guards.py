@@ -295,3 +295,16 @@ def test_c_max_subscript_notation_is_stripped_and_flagged():
     out = clean(text)
     assert "\u2098" not in out and "()" not in out and "septoriose" in out
     assert _checks_for(text)["no_score_jargon"]["passed"] is False
+
+
+def test_clean_llm_text_removes_internal_case_ids_in_both_forms():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("Attendre la validation du cas 20261226\u2011115424\u20118d000a avant toute application.\n"
+                "Le cas a été transmis (case 20261226\u2011115424\u20118d000a). En attente.")
+    assert "20261226" not in out and "()" not in out
+    assert "Attendre la validation avant toute application." in out
+
+
+def test_internal_case_id_check_flags_the_id_in_the_answer():
+    checks = _checks_for("Le cas a été transmis (case 20261226\u2011115424\u20118d000a).")
+    assert checks["no_internal_case_id"]["passed"] is False

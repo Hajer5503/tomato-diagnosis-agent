@@ -52,6 +52,8 @@ SCORE_JARGON = re.compile(
     r"|\bYOLO\s+score\b|\bconfiance\s*:?\s*0[.,]\d")
 # a section header followed directly by another header: the LLM left the section empty
 EMPTY_SECTION = re.compile(r"(\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")
+# internal review-case id, e.g. 20261226-115424-8d000a (live run: shown to the farmer)
+CASE_ID = re.compile(r"\d{8}[-\u2011]\d{6}[-\u2011][0-9a-f]{6}")
 # garbled label: "Confiance : (alternariose) – ..." or "Confiance basse : (TYLCV) – vs ..." (live runs)
 GARBLED_LABEL = re.compile(r"Confiance[^:\n]{0,20}:\s*\([^()\n]+\)\s*[–-]")
 # invented delay: rule 10 forbids it, the sheets never give one ("dans les 12 h suivantes")
@@ -136,6 +138,8 @@ def check_run(case: dict, answer: str, events: list[dict]) -> list[dict]:
     add("no_empty_section", not empty, f"found: {empty}", required=False)
     garbled = GARBLED_LABEL.findall(text)
     add("no_garbled_label", not garbled, f"found: {garbled}", required=False)
+    case_ids = CASE_ID.findall(text)
+    add("no_internal_case_id", not case_ids, f"found: {case_ids}", required=False)
     delays = INVENTED_DELAY.findall(text)
     add("no_invented_delay", not delays, f"found: {delays}", required=False)
     mismatch = diagnosis_mismatch(answer, text)

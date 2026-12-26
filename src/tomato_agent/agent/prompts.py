@@ -122,6 +122,10 @@ _SCORE_ASSIGN = re.compile(
 # bare "c_max = 0.69, ", "YOLO score = 0.755, " and "delta = 0.65" (live run, moderate cases)
 # The sheets say "principal moyen de lutte"; the LLM wrote "seul" (live run, weather-down case).
 _SEUL_MOYEN = re.compile(r"le seul moyen de lutte")
+# internal review-case ids (e.g. 20261226-115424-8d000a): never shown to the farmer
+_CASE_ID_CORE = r"\d{8}[-\u2011]\d{6}[-\u2011][0-9a-f]{6}"
+_CASE_ID_PAREN = re.compile(r"\s*\((?:case|cas)\s+" + _CASE_ID_CORE + r"\)")
+_CASE_ID = re.compile(r"[ \t]*(?:\b(?:du|le|la|case|cas)\s+){0,2}" + _CASE_ID_CORE)
 _EMPTY_HEADER = re.compile(r"(?:\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")  # heading with no text
 # "(c_max = 0.69, ...)" and "(cₘₐₓ = 0,755)"
 _SCORE_PAREN = re.compile(r"\s*\([^()\n]*(?:\bc_max\b|\bdelta_c\b|c\u2098\u2090\u2093)[^()\n]*\)")
@@ -139,6 +143,8 @@ def clean_llm_text(text: str) -> str:
     text = _SCORE_ASSIGN.sub("", text)
     text = _SEUL_MOYEN.sub("le principal moyen de lutte", text)
     text = _EMPTY_HEADER.sub("", text)
+    text = _CASE_ID_PAREN.sub("", text)
+    text = _CASE_ID.sub("", text)
     text = _REGIME_TAG.sub(lambda m: f"niveau {LEVELS[m.group(1).lower()]}", text)
     return _BARE_KEY.sub(lambda m: FRENCH_NAMES[m.group(1)], text)
 
