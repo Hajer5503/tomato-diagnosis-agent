@@ -49,7 +49,7 @@ CLASS_KEY = re.compile(r"\b(" + "|".join(c for c in CLASS_NAMES if c != "healthy
 # non-capturing groups: findall must return the matched text, not an empty group
 SCORE_JARGON = re.compile(
     r"\b(?:c_max|delta_c|confidence|confiance maximale)\b|c\u2098\u2090\u2093|\bdelta\s*=|=\s*0[.,]\d{2,3}\b"
-    r"|\bYOLO\s+score\b|\bconfiance\s*:?\s*0[.,]\d")
+    r"|\bYOLO\s+score\b|\bYOLO\s*≈|\bconfiance\s*:?\s*0[.,]\d")
 # a section header followed directly by another header: the LLM left the section empty
 EMPTY_SECTION = re.compile(r"(\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")
 # internal review-case id, e.g. 20261226-115424-8d000a (live run: shown to the farmer)

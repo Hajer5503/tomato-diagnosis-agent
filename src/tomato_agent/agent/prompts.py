@@ -116,6 +116,8 @@ _KEY_IN_PARENS = re.compile(r"\s*\((" + "|".join(CLASS_NAMES) + r")\)")
 _BARE_KEY = re.compile(r"\b(" + "|".join(CLASS_NAMES) + r")\b")
 _CONFIDENCE_TAG = re.compile(r"\s*\(confidence = [\d.,]+\)")  # live run: "(confidence = 0.441)"
 _REGIME_TAG = re.compile(r"régime\s*(?:=|:)?\s*(high|moderate|low)", re.IGNORECASE)  # "Régime : low"
+# bare score notations in parentheses: "(c = 0,33)", "(confidence 0,755)", "(YOLO ≈ 0.14)"
+_JUNK_SCORE = re.compile(r"\s*\((?:c\s*=\s*[\d.,]+|confidence\s*[=:]?\s*[\d.,]+|YOLO\s*≈\s*[\d.,]+)\)")
 _SCORE_ASSIGN = re.compile(
     r"\b(?:YOLO\s+)?(?:score|c_max|delta_c|delta)\s*=\s*[\d.,]+\s*(?:,\s*)?"
     r"|c\u2098\u2090\u2093\s*=\s*[\d.,]+\s*(?:,\s*)?")
@@ -124,7 +126,9 @@ _SCORE_ASSIGN = re.compile(
 _SEUL_MOYEN = re.compile(r"le seul moyen de lutte")
 # internal review-case ids (e.g. 20261226-115424-8d000a): never shown to the farmer
 _CASE_ID_CORE = r"\d{8}[-\u2011]\d{6}[-\u2011][0-9a-f]{6}"
-_CASE_ID_PAREN = re.compile(r"\s*\((?:case|cas)\s+" + _CASE_ID_CORE + r"\)")
+_CASE_ID_PAREN = re.compile(r"\s*\((?:case|cas|référence)\s*:?\s*" + _CASE_ID_CORE + r"\)")
+# "(référence :)" left once the id was removed
+_EMPTY_REF = re.compile(r"\s*\((?:case|cas|référence)\s*:\s*\)")
 _CASE_ID = re.compile(r"[ \t]*(?:\b(?:du|le|la|case|cas)\s+){0,2}" + _CASE_ID_CORE)
 _EMPTY_HEADER = re.compile(r"(?:\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")  # heading with no text
 # "(c_max = 0.69, ...)" and "(cₘₐₓ = 0,755)"
@@ -145,6 +149,8 @@ def clean_llm_text(text: str) -> str:
     text = _EMPTY_HEADER.sub("", text)
     text = _CASE_ID_PAREN.sub("", text)
     text = _CASE_ID.sub("", text)
+    text = _EMPTY_REF.sub("", text)
+    text = _JUNK_SCORE.sub("", text)
     text = _REGIME_TAG.sub(lambda m: f"niveau {LEVELS[m.group(1).lower()]}", text)
     return _BARE_KEY.sub(lambda m: FRENCH_NAMES[m.group(1)], text)
 

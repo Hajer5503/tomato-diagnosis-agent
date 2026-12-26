@@ -308,3 +308,19 @@ def test_clean_llm_text_removes_internal_case_ids_in_both_forms():
 def test_internal_case_id_check_flags_the_id_in_the_answer():
     checks = _checks_for("Le cas a été transmis (case 20261226\u2011115424\u20118d000a).")
     assert checks["no_internal_case_id"]["passed"] is False
+
+
+def test_reference_left_empty_after_id_removal_is_cleaned():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("Le cas a été transmis (référence : 20261226\u2011121417\u2011fdfe24). Suite.")
+    assert "référence" not in out and "()" not in out and "Suite." in out
+    out2 = clean("Le cas a été transmis à l'expert agronome (référence :). En attente.")
+    assert "référence" not in out2 and "()" not in out2 and "En attente." in out2
+
+
+def test_bare_score_notations_in_parentheses_are_stripped_and_flagged():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("mosaïque (c = 0,33). Suite. septoriose (confidence 0,755) ; YOLO (YOLO ≈ 0.14).")
+    assert "0,33" not in out and "0,755" not in out and "0.14" not in out and "confidence" not in out
+    assert _checks_for("Confiance : mosaïque (confidence 0,755).")["no_score_jargon"]["passed"] is False
+    assert _checks_for("Hypothèse : gale bactérienne (YOLO ≈ 0.14).")["no_score_jargon"]["passed"] is False
