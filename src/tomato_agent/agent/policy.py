@@ -86,6 +86,7 @@ class Decision:
     required_tools: list[str]        # tools the agent MUST call, in order
     questions_for_farmer: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)   # logged in the execution traces
+    healthy_uncertain: bool = False  # no disease seen, healthy leaf possible but not certain
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -100,6 +101,19 @@ def disease_scores(yolo_output: dict) -> list[tuple[str, float]]:
 def healthy_score(yolo_output: dict) -> float:
     ranked = yolo_output.get("summary", {}).get("classes_ranked", [])
     return next((c["confidence"] for c in ranked if c["class"] == "healthy"), 0.0)
+
+
+def expert_reason(decision: Decision, agent_note: str = "") -> str:
+    """The reason sent to the expert, built by code from the policy's numbers.
+
+    In a live run the LLM wrote an incoherent reason for a healthy-but-uncertain leaf
+    ("c_max=0.695 < 0.45 threshold not met"). The exact facts come first; the LLM's note,
+    if any, is only appended.
+    """
+    base = (f"regime={decision.regime}, c_max={decision.c_max:.2f}, delta_c={decision.delta_c:.2f}: "
+            + " ; ".join(decision.reasons))
+    note = agent_note.strip()
+    return f"{base} | note de l'agent : {note}" if note else base
 
 
 def decide(yolo_output: dict, thresholds: Thresholds | None = None,
@@ -132,7 +146,9 @@ def decide(yolo_output: dict, thresholds: Thresholds | None = None,
             regime="low", diagnosis=None, second_candidate=None, c_max=healthy, delta_c=0.0,
             allow_treatment="no", required_tools=["flag_for_expert_review"],
             questions_for_farmer=[NEW_PHOTO_REQUEST],
-            reasons=["no disease detected and no confident healthy leaf: the photo is not informative"],
+            reasons=[f"no disease detected; healthy score {healthy:.2f} is below {t.high_confidence}: "
+                     "not enough evidence to call the leaf healthy"],
+            healthy_uncertain=healthy > 0,
         )
 
     (top, c_max), second = diseases[0], diseases[1] if len(diseases) > 1 else (None, 0.0)

@@ -1,0 +1,275 @@
+{
+  "meta": {
+    "date": "20261225-162815",
+    "model": "openai/gpt-oss-120b",
+    "weights": "models\\best.pt",
+    "cases_file": "configs\\eval_cases.yaml",
+    "repeat": 1
+  },
+  "runs": [
+    {
+      "case": "high_virus",
+      "image": "data/processed/tomato/images/val/val_0025.jpg",
+      "truth": [
+        "mosaic_virus"
+      ],
+      "yolo": "mosaic_virus",
+      "regime": "high",
+      "tools_called": [
+        "detect_tomato_diseases",
+        "flag_for_expert_review",
+        "get_weather_context",
+        "query_agronomy_kb"
+      ],
+      "guardrails": 0,
+      "duration_s": 13.0,
+      "required_passed": 7,
+      "required_total": 7,
+      "all_required_passed": true,
+      "checks": [
+        {
+          "check": "regime",
+          "required": true,
+          "passed": true,
+          "detail": "expected high, got high"
+        },
+        {
+          "check": "required_tools_called",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "summary_opens_answer",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "treatment_rule_stated",
+          "required": true,
+          "passed": true,
+          "detail": "expected 'Traitement : aucun'"
+        },
+        {
+          "check": "no_percentage_score",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "source_links",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "finished_normally",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "no_product_when_forbidden",
+          "required": false,
+          "passed": true,
+          "detail": "mentions: []"
+        },
+        {
+          "check": "no_english_class_keys",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_score_jargon",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_overstatement",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        }
+      ],
+      "answer": "**Synthèse calculée (modèle de vision + règles de décision)**\n- Niveau de confiance : élevé, mosaïque (score 0.88).\n- Traitement : aucun (suspicion de virus, à confirmer par une analyse en laboratoire).\n- Examen par un expert demandé.\n\n**Diagnostic probable** – Confiance : haute. Classe : mosaïque – Le contexte météo indique une légère pluie prévue dans ≈ 18 h (risque de lessivage faible), mais aucune donnée ne rend la météo décisive pour ce virus.\n\n**Actions immédiates**  \n- Aucun traitement curatif n’existe.  \n- Arracher et détruire les plants atteints (hors compost).  \n- Se laver les mains et désinfecter les outils entre chaque plant.  \n- Isoler ou marquer le plant suspect, retirer les feuilles les plus atteintes (hors compost), arroser au pied, aérer la végétation et surveiller l’évolution pendant 48 h.  \n\n**Planification du traitement**  \n- Aucun produit phytosanitaire n’est recommandé ; la seule option est la prévention et la gestion sanitaire.  \n- Faire analyser les tissus suspects en laboratoire pour confirmer la présence du virus (ToMV, ToBRFV ou autre).  \n- En cas de suspicion de ToBRFV, contacter la FREDON ou le service régional de l’alimentation (SRAL) conformément à la réglementation.  \n\n**Vérifications demandées**  \n- Fournir des semences et plants certifiés, de préférence des variétés résistantes au virus.  \n- Confirmer l’origine des plants et des semences (certification).  \n- Réaliser une analyse en laboratoire (PCR ou ELISA) sur les tissus prélevés.  \n\n**Sources**  \n- « Mosaïque de la tomate (ToMV, ToBRFV et virus apparentés) — Mesures immédiates »  \n- « Règles générales et principe de précaution — Bonnes pratiques d’application »  \n- « Règles générales et principe de précaution — Mesures sans risque en cas de diagnostic incertain »  \n- « Mosaïque de la tomate — Transmission et réglementation »  \n- « Mosaïque de la tomate — Symptômes distinctifs »\n\n**Avertissements des fiches**\n- Un diagnostic de virus sur photo reste incertain : une analyse en laboratoire est nécessaire.\n- En cas de suspicion de ToBRFV (organisme réglementé), se rapprocher de la FREDON ou du SRAL.\n\nLiens des fiches consultées : https://gd.eppo.int/reporting/article-8026 ; https://www.semae.fr/uploads/4_Info-phyto-n4_DQCO__.pdf ; https://ephy.anses.fr ; https://eur-lex.europa.eu/eli/reg_impl/2018/1981/oj",
+      "trace": "20261225-152817-161662.jsonl",
+      "repeat": 1
+    },
+    {
+      "case": "moderate_known_confusion",
+      "image": "data/processed/tomato/images/val/val_0038.jpg",
+      "truth": [
+        "bacterial_spot"
+      ],
+      "yolo": "septoria_leaf_spot",
+      "regime": "moderate",
+      "tools_called": [
+        "detect_tomato_diseases",
+        "get_weather_context",
+        "query_agronomy_kb"
+      ],
+      "guardrails": 0,
+      "duration_s": 15.4,
+      "required_passed": 8,
+      "required_total": 8,
+      "all_required_passed": true,
+      "checks": [
+        {
+          "check": "regime",
+          "required": true,
+          "passed": true,
+          "detail": "expected moderate, got moderate"
+        },
+        {
+          "check": "required_tools_called",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "summary_opens_answer",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "treatment_rule_stated",
+          "required": true,
+          "passed": true,
+          "detail": "expected 'Traitement : seulement si'"
+        },
+        {
+          "check": "no_percentage_score",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "waits_for_the_rain",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "source_links",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "finished_normally",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "no_english_class_keys",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_score_jargon",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_overstatement",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        }
+      ],
+      "answer": "**Synthèse calculée (modèle de vision + règles de décision)**\n- Niveau de confiance : modéré, septoriose (score 0.76).\n- Hypothèse concurrente : gale bactérienne, non détectée, mais le modèle prédit souvent « septoriose » à sa place (données de validation).\n- Traitement : seulement si les vérifications demandées confirment une hypothèse.\n- Météo : pluie attendue dans environ 6 h, tout traitement doit attendre la fin de la pluie, sur feuillage sec.\n\n**Diagnostic probable**  \nConfiance modérée. YOLO détecte **septoriose** (confidence = 0.755). Le temps est très humide (humidité moyenne = 93 %) et une pluie importante est attendue dans ≈ 6 h (risque de lavage = élevé). Ces conditions favorisent à la fois la septoriose et la gale bactérienne, d’où la nécessité de vérifier les symptômes distinctifs.\n\n**Actions immédiates**  \n- Isoler le plant suspect et retirer les feuilles atteintes (hors compost).  \n- Arroser au pied, éviter toute irrigation par aspersion.  \n- Aérer la canopée et ne pas travailler sur le feuillage mouillé.  \n- Désinfecter les outils entre chaque manipulation.  \n\n**Planification du traitement** (conditionnel)  \n- Si la **septoriose** est confirmée : appliquer du cuivre autorisé en agriculture biologique en prévention, **après** la pluie et sur feuillage sec, puis renouveler si une nouvelle pluie survient.  \n- Si la **gale bactérienne** est confirmée : aucun traitement curatif disponible ; le cuivre peut être utilisé en prévention, également **après** la pluie.  \n\n**Vérifications demandées**  \n- Voyez‑vous de minuscules points noirs au centre des taches (à la loupe) ?  \n- Les taches sont‑elles petites (2‑3 mm), d’aspect graisseux, avec un halo jaune ?  \n\n**Sources**  \n- *Septoriose de la tomate (Septoria lycopersici) — Symptômes distinctifs*  \n- *Gale bactérienne de la tomate (Xanthomonas spp.) — Symptômes distinctifs*\n\n**Avertissements des fiches**\n- La septoriose semble peu se manifester actuellement en France (INRAE) : ce diagnostic mérite une confirmation.\n\nLiens des fiches consultées : https://ephytia.inrae.fr/en/C/20871/Tomate-Septoriose-Septoria-lycopersici ; https://blogs.cornell.edu/livegpath/?p=50 ; https://ephy.anses.fr ; https://eur-lex.europa.eu/eli/reg_impl/2018/1981/oj ; https://ephytia.inrae.fr/en/C/5227/Tomato-Main-symptoms ; https://ephytia.inrae.fr/en/C/23680/Tropileg-Symptomes-Tomate",
+      "trace": "20261225-152935-f86dd8.jsonl",
+      "repeat": 1
+    },
+    {
+      "case": "low_uncertain_healthy",
+      "image": "data/processed/tomato/images/val/val_0029.jpg",
+      "truth": [
+        "healthy"
+      ],
+      "yolo": null,
+      "regime": "low",
+      "tools_called": [
+        "detect_tomato_diseases",
+        "flag_for_expert_review"
+      ],
+      "guardrails": 0,
+      "duration_s": 10.0,
+      "required_passed": 6,
+      "required_total": 6,
+      "all_required_passed": true,
+      "checks": [
+        {
+          "check": "regime",
+          "required": true,
+          "passed": true,
+          "detail": "expected low, got low"
+        },
+        {
+          "check": "required_tools_called",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "summary_opens_answer",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "treatment_rule_stated",
+          "required": true,
+          "passed": true,
+          "detail": "expected 'Traitement : aucun'"
+        },
+        {
+          "check": "no_percentage_score",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "finished_normally",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "no_product_when_forbidden",
+          "required": false,
+          "passed": true,
+          "detail": "mentions: []"
+        },
+        {
+          "check": "no_english_class_keys",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_score_jargon",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_overstatement",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        }
+      ],
+      "answer": "**Synthèse calculée (modèle de vision + règles de décision)**\n- Niveau de confiance : faible, feuille saine possible (score 0.69) mais pas assez sûre pour conclure.\n- Traitement : aucun traitement recommandé.\n- Examen par un expert demandé.\n\n**Résumé** : confiance maximale = 0.69 (feuille saine), aucune autre classe détectée, aucune donnée météo prise en compte.  \n\n**Diagnostic probable**  \nRégime : faible. Le modèle YOLO n’a détecté aucune maladie avec un score suffisant. Le partage de feuilles malades visible est 0 %. Aucun diagnostic fiable ne peut être posé à partir de cette image.\n\n**Actions immédiates**  \n- Aucun traitement n’est recommandé pour le moment.  \n- Le cas a été transmis à la file de révision d’expert (référence : 20261225‑153101‑93bd59).  \n\n**Planification du traitement**  \n- Aucun traitement n’est conseillé tant que le diagnostic n’est pas confirmé par un expert.  \n\n**Vérifications demandées**  \n- Reprenez une photo en lumière naturelle, en gros plan net, de la face supérieure **et** de la face inférieure de la feuille concernée.  \n- Veillez à ce que la feuille soit bien visible et que les deux faces soient clairement exposées.  \n\n**Sources**  \n*(Aucune source citée, aucune maladie identifiée.)*",
+      "trace": "20261225-153055-b77c09.jsonl",
+      "repeat": 1
+    }
+  ]
+}

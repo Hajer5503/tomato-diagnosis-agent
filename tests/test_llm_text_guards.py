@@ -1,0 +1,168 @@
+"""Guards added after the Phase 6.3 baseline: code fixes what the LLM got wrong in live runs."""
+
+from tomato_agent.agent.policy import decide, expert_reason
+from tomato_agent.agent.prompts import clean_llm_text, computed_summary, policy_message
+from tomato_agent.evaluation.run_eval import check_run
+
+
+def healthy_only(score: float) -> dict:
+    """YOLO saw no disease, only a healthy leaf with this confidence (val_0029 in the baseline)."""
+    return {"status": "ok", "summary": {"c_max": score, "delta_c": score, "top_class": "healthy",
+                                        "second_class": None, "classes_ranked": [
+                                            {"class": "healthy", "confidence": score}]}}
+
+
+def test_healthy_uncertain_when_healthy_score_is_below_threshold():
+    d = decide(healthy_only(0.695))
+    assert d.regime == "low" and d.healthy_uncertain is True
+    assert "0.70" in d.reasons[0] or "0.69" in d.reasons[0]  # the number is in the reason
+
+
+def test_no_detection_at_all_is_not_healthy_uncertain():
+    d = decide(healthy_only(0.0))
+    assert d.regime == "low" and d.healthy_uncertain is False
+
+
+def test_healthy_uncertain_instruction_forbids_removing_leaves():
+    msg = policy_message(decide(healthy_only(0.695)))
+    assert "Do NOT advise removing any leaf" in msg
+    assert "the worst leaves" not in msg
+
+
+def test_healthy_uncertain_summary_does_not_claim_a_disease_score():
+    text = computed_summary(decide(healthy_only(0.695)), None)
+    assert "feuille saine possible (score 0.70)" in text or "feuille saine possible (score 0.69)" in text
+    assert "score maximal" not in text
+
+
+def test_expert_reason_is_built_from_policy_numbers_and_keeps_the_note():
+    d = decide(healthy_only(0.695))
+    reason = expert_reason(d, "photo floue")
+    assert reason.startswith("regime=low, c_max=0.70") or reason.startswith("regime=low, c_max=0.69")
+    assert "healthy score" in reason
+    assert reason.endswith("| note de l'agent : photo floue")
+
+
+def test_expert_reason_without_note():
+    d = decide(healthy_only(0.695))
+    assert "note de l'agent" not in expert_reason(d, "   ")
+
+
+def test_clean_llm_text_replaces_english_keys_by_french_names():
+    text = "Le mildiou (late_blight) et bacterial_spot ont été vus."
+    assert clean_llm_text(text) == "Le mildiou et gale bactérienne ont été vus."
+
+
+def test_clean_llm_text_leaves_french_text_alone():
+    text = "**Diagnostic probable** : gale bactérienne, cuivre autorisé en bio."
+    assert clean_llm_text(text) == text
+
+
+def test_run_eval_flags_score_jargon_as_advisory():
+    case = {"id": "x", "image": "a.jpg", "true_classes": [], "message": "m", "weather_mode": "simulated",
+            "expected": {"regime": "low", "required_tools": ["flag_for_expert_review"],
+                         "allow_treatment": "no"}}
+    answer = ("**Synthèse calculée (modèle)**\n- Niveau de confiance : faible.\n\n"
+              "Le score c_max = 0.31 est bas.")
+    events = [{"kind": "policy_decision", "regime": "low"},
+              {"kind": "final_answer", "tools_called": ["flag_for_expert_review"], "note": ""}]
+    checks = {c["check"]: c for c in check_run(case, answer, events)}
+    assert checks["no_score_jargon"]["passed"] is False
+    assert checks["no_score_jargon"]["required"] is False
+
+
+def test_rate_limit_is_recognised_inside_an_exception_group():
+    import httpx
+    import openai
+
+    from tomato_agent.evaluation.run_eval import is_rate_limit
+
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    response = httpx.Response(429, request=request)
+    rate_error = openai.RateLimitError("429", response=response, body=None)
+
+
+    class FakeGroup(Exception):  # stands in for ExceptionGroup, which is not a builtin on Python 3.10
+        def __init__(self, *errors):
+            super().__init__("group")
+            self.exceptions = errors
+
+    wrapped = FakeGroup(FakeGroup(rate_error))
+    assert is_rate_limit(rate_error)
+    assert is_rate_limit(wrapped)
+    assert not is_rate_limit(FakeGroup(ValueError("bug")))
+
+
+def test_clean_llm_text_removes_english_confidence_and_regime_tags():
+    text = "Classe concurrente : mosaïque (confidence = 0.33). Aucune donnée (régime = low)."
+    assert clean_llm_text(text) == "Classe concurrente : mosaïque. Aucune donnée (niveau faible)."
+
+
+def test_low_regime_instruction_forbids_mentioning_weather():
+    msg = policy_message(decide(healthy_only(0.695)))
+    assert "do not mention weather" in msg
+
+
+def test_clean_llm_text_removes_score_parentheses_and_bare_regime_word():
+    text = "Confiance haute (c_max = 0.912, delta_c = 0.649) ; aucun indice (régime low)."
+    assert clean_llm_text(text) == "Confiance haute ; aucun indice (niveau faible)."
+
+
+def test_overstatement_check_flags_seul_moyen():
+    case = {"id": "x", "image": "a.jpg", "true_classes": [], "message": "m", "weather_mode": "simulated",
+            "expected": {"regime": "high", "required_tools": [], "allow_treatment": "yes"}}
+    answer = ("**Synthèse calculée (modèle)**\n- Niveau de confiance : élevé.\n\n"
+              "Le cuivre est le seul moyen de lutte.")
+    events = [{"kind": "policy_decision", "regime": "high"},
+              {"kind": "final_answer", "tools_called": [], "note": ""}]
+    checks = {c["check"]: c for c in check_run(case, answer, events)}
+    assert checks["no_overstatement"]["passed"] is False
+
+
+def test_clean_llm_text_bare_score_assignments_and_seul_moyen():
+    assert clean_llm_text("Régime : low – c_max = 0.69, aucune maladie.") == "niveau faible – aucune maladie."
+    assert clean_llm_text("Le cuivre est le seul moyen de lutte autorisé.") == (
+        "Le cuivre est le principal moyen de lutte autorisé.")
+
+
+def _checks_for(answer: str) -> dict:
+    case = {"id": "x", "image": "a.jpg", "true_classes": [], "message": "m", "weather_mode": "simulated",
+            "expected": {"regime": "moderate", "required_tools": [], "allow_treatment": "conditional"}}
+    events = [{"kind": "policy_decision", "regime": "moderate"},
+              {"kind": "final_answer", "tools_called": [], "note": ""}]
+    return {c["check"]: c for c in check_run(case, answer, events)}
+
+
+def test_score_jargon_check_flags_delta_and_confidence_equations():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : faible.\n\n"
+                         "Le meilleur score « feuille saine » = 0.69, delta = 0.11.")
+    assert checks["no_score_jargon"]["passed"] is False
+
+
+def test_score_jargon_check_ignores_computed_summary_score():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : élevé, mildiou (score 0.91).\n\n"
+                         "Diagnostic probable : mildiou.")
+    assert checks["no_score_jargon"]["passed"] is True
+
+
+def test_invented_delay_check_flags_12_hours_next():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : modéré.\n\n"
+                         "reporter l'application tant que la pluie est prévue dans les 12 h suivantes.")
+    assert checks["no_invented_delay"]["passed"] is False
+
+
+def test_invented_delay_check_passes_without_delay():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : modéré.\n\n"
+                         "ne pas traiter si une pluie est attendue dans les heures qui suivent.")
+    assert checks["no_invented_delay"]["passed"] is True
+
+
+def test_known_confusion_summary_does_not_mention_validation_data():
+    ranked = [{"class": "septoria_leaf_spot", "confidence": 0.755}]
+    summary = {"c_max": 0.755, "delta_c": 0.755, "top_class": "septoria_leaf_spot",
+               "second_class": None, "classes_ranked": ranked}
+    d = decide({"status": "ok", "summary": summary},
+               known_confusions={"septoria_leaf_spot": "bacterial_spot"})
+    text = computed_summary(d, {"status": "ok"})
+    assert "données de validation" not in text
+    assert "confusion connue du modèle" in text

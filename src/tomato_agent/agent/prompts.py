@@ -1,7 +1,9 @@
 """Instructions given to the LLM: the fixed system prompt, and the per-photo policy message."""
 
+import re
+
 from tomato_agent.agent.policy import VIRUSES, Decision
-from tomato_agent.classes import FRENCH_NAMES
+from tomato_agent.classes import CLASS_NAMES, FRENCH_NAMES
 
 LEVELS = {"high": "élevé", "moderate": "modéré", "low": "faible"}
 
@@ -33,8 +35,13 @@ Rules:
    the farmer to check, never observations.
 10. Name diseases with the French names of the POLICY DECISION (e.g. "gale bactérienne") and
    products exactly as the passages do (e.g. "cuivre autorisé en agriculture biologique"): never
-   add a formulation, a dose or a delay the passages do not give. Never write tool field names,
-   English class keys (e.g. septoria_leaf_spot) or the symbols c_max / delta_c.
+   add a formulation, a dose or a delay the passages do not give. Never write tool field names.
+11. If the weather was not checked (low regime), do not mention the weather at all: never write
+   that weather data is unavailable when it was simply not requested.
+12. Never ask again for information the farmer already gave (location, farming mode, symptoms
+   seen). Ask only for what is still missing.
+13. Never strengthen what a sheet says: copy its wording ("principal moyen de lutte", "recommandé")
+   and never add "seul", "toujours" or "jamais" unless the passage itself says so.
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
 **Diagnostic probable** (confidence level, YOLO scores, weather evidence),
@@ -73,12 +80,22 @@ def policy_message(decision: Decision) -> str:
             "question='symptômes distinctifs', and present both to the farmer with what tells them "
             "apart. Recommend a treatment only if the evidence clearly supports one hypothesis, "
             "and present the diagnosis as probable, not certain.")
+    elif decision.healthy_uncertain:
+        lines.append(
+            "Instructions: no disease is recognised with certainty, but the leaf may be healthy. "
+            "Do NOT say the plant is healthy. Do NOT advise removing any leaf: no disease was found. "
+            "Recommend no treatment. Ask for a new close-up photo (both sides, natural light), say "
+            "that the farmer should keep watching the plant, and call flag_for_expert_review.")
     else:
         lines.append(
             "Instructions: precautionary principle. Do NOT recommend any chemical or biological "
             "treatment. Call flag_for_expert_review with a clear reason (the photo and YOLO output "
             "are attached automatically). Recommend only safe measures: isolate the plant, remove "
             "the worst leaves (not in the compost), water at the foot, ventilate.")
+    if decision.regime == "low":
+        # Live runs still mentioned a weather that was never checked, in low-regime answers.
+        lines.append("In this regime the weather is NOT checked: do not mention weather, rain or "
+                     "humidity at all.")
     if "flag_for_expert_review" in decision.required_tools and decision.regime != "low":
         lines.append("A virus is suspected: call flag_for_expert_review (lab confirmation needed) "
                      "and recommend no treatment, only the sanitary measures from the sheet.")
@@ -86,6 +103,31 @@ def policy_message(decision: Decision) -> str:
         lines.append("Ask the farmer these questions in your answer:")
         lines += [f"  * {q}" for q in decision.questions_for_farmer]
     return "\n".join(lines)
+
+
+_KEY_IN_PARENS = re.compile(r"\s*\((" + "|".join(CLASS_NAMES) + r")\)")
+_BARE_KEY = re.compile(r"\b(" + "|".join(CLASS_NAMES) + r")\b")
+_CONFIDENCE_TAG = re.compile(r"\s*\(confidence = [\d.,]+\)")  # live run: "(confidence = 0.441)"
+_REGIME_TAG = re.compile(r"régime\s*(?:=|:)?\s*(high|moderate|low)", re.IGNORECASE)  # "Régime : low"
+_SCORE_ASSIGN = re.compile(r"\b(?:c_max|delta_c)\s*=\s*[\d.,]+\s*(?:,\s*)?")  # bare "c_max = 0.69, "
+# The sheets say "principal moyen de lutte"; the LLM wrote "seul" (live run, weather-down case).
+_SEUL_MOYEN = re.compile(r"le seul moyen de lutte")
+_SCORE_PAREN = re.compile(r"\s*\([^()\n]*\b(?:c_max|delta_c)\b[^()\n]*\)")  # "(c_max = 0.69, ...)"
+
+
+def clean_llm_text(text: str) -> str:
+    """Replace English class keys in the LLM's text by their French names, by code.
+
+    "mildiou (late_blight)" becomes "mildiou"; a bare "late_blight" becomes "mildiou".
+    Prompt rules alone did not stop the LLM from writing the keys in live runs.
+    """
+    text = _KEY_IN_PARENS.sub("", text)
+    text = _CONFIDENCE_TAG.sub("", text)
+    text = _SCORE_PAREN.sub("", text)
+    text = _SCORE_ASSIGN.sub("", text)
+    text = _SEUL_MOYEN.sub("le principal moyen de lutte", text)
+    text = _REGIME_TAG.sub(lambda m: f"niveau {LEVELS[m.group(1)]}", text)
+    return _BARE_KEY.sub(lambda m: FRENCH_NAMES[m.group(1)], text)
 
 
 def computed_summary(decision: Decision, weather: dict | None = None) -> str:
@@ -98,7 +140,10 @@ def computed_summary(decision: Decision, weather: dict | None = None) -> str:
     top = FRENCH_NAMES.get(decision.diagnosis, decision.diagnosis)
     second = FRENCH_NAMES.get(decision.second_candidate, decision.second_candidate)
 
-    if decision.regime == "low" and decision.c_max > 0:
+    if decision.healthy_uncertain:
+        confidence = (f"{level}, feuille saine possible (score {decision.c_max:.2f}) "
+                      "mais pas assez sûre pour conclure")
+    elif decision.regime == "low" and decision.c_max > 0:
         confidence = f"{level} (score maximal {decision.c_max:.2f}), aucun diagnostic fiable"
     elif decision.regime == "low":
         confidence = f"{level}, aucune maladie reconnue de façon fiable sur cette photo"
@@ -113,7 +158,7 @@ def computed_summary(decision: Decision, weather: dict | None = None) -> str:
             lines.append(f"- Hypothèse concurrente : {second} (score {c_second:.2f}).")
         else:
             lines.append(f"- Hypothèse concurrente : {second}, non détectée, mais le modèle prédit "
-                         f"souvent « {top} » à sa place (données de validation).")
+                         f"souvent « {top} » à sa place (confusion connue du modèle, à vérifier).")
 
     if decision.allow_treatment == "yes":
         lines.append("- Traitement : possible, selon les fiches techniques.")
@@ -128,7 +173,8 @@ def computed_summary(decision: Decision, weather: dict | None = None) -> str:
 
     if decision.allow_treatment != "no" and weather is not None:
         if weather.get("status") != "ok":
-            lines.append("- Météo : indisponible, aucun conseil ne dépend donc de la pluie.")
+            lines.append("- Météo : indisponible, le moment d'application doit être vérifié avec une "
+                     "prévision avant tout traitement.")
         elif weather.get("disease_pressure", {}).get("treatment_washoff_risk") == "élevé":
             lines.append(f"- Météo : pluie attendue dans environ {weather.get('hours_until_next_rain')} h, "
                          "tout traitement doit attendre la fin de la pluie, sur feuillage sec.")

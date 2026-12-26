@@ -31,6 +31,6 @@ def test_corrupted_photo_end_to_end(tmp_path):
     results = {e["name"]: e["result"] for e in trace.events if e["kind"] == "tool_result"}
     assert json.loads(results["get_weather_context"])["source"] == "simulated"  # env reached the server
     case = json.loads((queue / "queue.jsonl").read_text(encoding="utf-8"))
-    assert case["reason"] == "image illisible"
+    assert "image illisible" in case["reason"]
     assert case["yolo_output"]["error_type"] == "invalid_image"  # the real YOLO output, not the LLM's
     assert answer.startswith("**Synthèse calculée")

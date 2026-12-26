@@ -20,8 +20,8 @@ from typing import Protocol
 
 import openai
 
-from tomato_agent.agent.policy import Thresholds, decide
-from tomato_agent.agent.prompts import SYSTEM_PROMPT, computed_summary, policy_message
+from tomato_agent.agent.policy import Thresholds, decide, expert_reason
+from tomato_agent.agent.prompts import SYSTEM_PROMPT, clean_llm_text, computed_summary, policy_message
 
 MAX_TURNS = 8
 MAX_NUDGES = 2
@@ -148,6 +148,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
     warnings: list[str] = []
     weather: dict | None = None
     rain_noted = False
+    weather_down_noted = False
     nudges = 0
     invalid_calls = 0
 
@@ -181,7 +182,8 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                 name = tc.function.name
                 args = _parse_json(tc.function.arguments or "{}")
                 if name == "flag_for_expert_review":  # never trust the LLM to copy these
-                    args.update(image_path=image_path, yolo_output=detection)
+                    args.update(image_path=image_path, yolo_output=detection,
+                                reason=expert_reason(decision, str(args.get("reason", ""))))
                 if name == "detect_tomato_diseases":
                     result = "Already done: use the detection result above."
                 elif name not in allowed:
@@ -204,6 +206,13 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                 messages.append({"role": "system", "content":
                                  "Computed from the weather: rain is expected within 12 h. Any spray "
                                  "must be planned AFTER the rain, on dry foliage."})
+            if weather is not None and weather.get("status") != "ok" and not weather_down_noted:
+                # Live run: with the weather down, the answer still gave rain-dependent spray timing.
+                weather_down_noted = True
+                messages.append({"role": "system", "content":
+                                 "The weather service is UNAVAILABLE. Give NO spray timing and no advice "
+                                 "that depends on rain or the forecast. Say that the timing must be "
+                                 "checked against a weather forecast before any application."})
             continue
 
         # The LLM wants to answer: first check the policy's required tools were called.
@@ -217,7 +226,8 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
                              "Call them now, then write the final answer."})
             continue
 
-        answer = computed_summary(decision, weather) + "\n\n" + (msg.content or FALLBACK_ANSWER)
+        llm_text = clean_llm_text(msg.content) if msg.content else FALLBACK_ANSWER
+        answer = computed_summary(decision, weather) + "\n\n" + llm_text
         answer = with_source_links(with_warnings(answer, warnings), source_urls)
         trace.add("final_answer", text=answer, tools_called=sorted(called), missing_tools=missing,
                   warnings=warnings)

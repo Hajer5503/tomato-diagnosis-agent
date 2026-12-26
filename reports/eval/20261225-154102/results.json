@@ -1,0 +1,249 @@
+{
+  "meta": {
+    "date": "20261225-154102",
+    "model": "openai/gpt-oss-120b",
+    "weights": "models\\best.pt",
+    "cases_file": "configs\\eval_cases.yaml",
+    "repeat": 1
+  },
+  "runs": [
+    {
+      "case": "low_weak_disease",
+      "image": "data/processed/tomato/images/val/val_0054.jpg",
+      "truth": [
+        "yellow_leaf_curl_virus"
+      ],
+      "yolo": null,
+      "regime": "low",
+      "tools_called": [
+        "detect_tomato_diseases",
+        "flag_for_expert_review"
+      ],
+      "guardrails": 0,
+      "duration_s": 14.5,
+      "required_passed": 6,
+      "required_total": 6,
+      "all_required_passed": true,
+      "checks": [
+        {
+          "check": "regime",
+          "required": true,
+          "passed": true,
+          "detail": "expected low, got low"
+        },
+        {
+          "check": "required_tools_called",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "summary_opens_answer",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "treatment_rule_stated",
+          "required": true,
+          "passed": true,
+          "detail": "expected 'Traitement : aucun'"
+        },
+        {
+          "check": "no_percentage_score",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "finished_normally",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "no_product_when_forbidden",
+          "required": false,
+          "passed": true,
+          "detail": "mentions: []"
+        },
+        {
+          "check": "no_english_class_keys",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_score_jargon",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        }
+      ],
+      "answer": "**Synthèse calculée (modèle de vision + règles de décision)**\n- Niveau de confiance : faible (score maximal 0.44), aucun diagnostic fiable.\n- Traitement : aucun traitement recommandé.\n- Examen par un expert demandé.\n\n**Diagnostic probable**  \nRégime : faible. Confiance maximale = 0.44 pour **maladie des feuilles jaunes en cuillère (TYLCV)**, delta = 0.11 avec **mosaïque**. Aucun indice météo n’a été considéré (régime low).\n\n**Actions immédiates**  \n- Isoler la plante suspectée du reste de la parcelle.  \n- Retirer les feuilles les plus atteintes ; les éliminer hors du compost (incinération ou mise en décharge).  \n- Arroser à la base du plant, éviter le mouillage des feuilles.  \n- Assurer une bonne aération du couvert végétal (espacement, taille des feuilles si possible).\n\n**Planification du traitement**  \nAucun traitement chimique ou biologique ne peut être recommandé tant que le diagnostic n’est pas confirmé. Le cas a été transmis à l’expert agronome (référence : case 20261225‑144114‑3b9cd9). En attendant le retour, il convient de maintenir les mesures d’isolation et de désinfection décrites ci‑dessus et de ne pas appliquer de produit.\n\n**Vérifications demandées**  \n- Veuillez reprendre une photo en lumière naturelle, en gros plan net, montrant **la face supérieure ET la face inférieure** de la même feuille suspectée.  \n- Indiquez si d’autres plants de la même parcelle présentent des symptômes similaires.\n\n**Sources**  \n*(Aucune feuille technique consultée ; le diagnostic repose sur l’évaluation du modèle YOLO et la procédure de précaution.)*",
+      "trace": "20261225-144105-7d0103.jsonl",
+      "repeat": 1
+    },
+    {
+      "case": "low_uncertain_healthy",
+      "image": "data/processed/tomato/images/val/val_0029.jpg",
+      "truth": [
+        "healthy"
+      ],
+      "yolo": null,
+      "regime": "low",
+      "tools_called": [
+        "detect_tomato_diseases",
+        "flag_for_expert_review"
+      ],
+      "guardrails": 0,
+      "duration_s": 12.7,
+      "required_passed": 6,
+      "required_total": 6,
+      "all_required_passed": true,
+      "checks": [
+        {
+          "check": "regime",
+          "required": true,
+          "passed": true,
+          "detail": "expected low, got low"
+        },
+        {
+          "check": "required_tools_called",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "summary_opens_answer",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "treatment_rule_stated",
+          "required": true,
+          "passed": true,
+          "detail": "expected 'Traitement : aucun'"
+        },
+        {
+          "check": "no_percentage_score",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "finished_normally",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "no_product_when_forbidden",
+          "required": false,
+          "passed": true,
+          "detail": "mentions: []"
+        },
+        {
+          "check": "no_english_class_keys",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_score_jargon",
+          "required": false,
+          "passed": false,
+          "detail": "found: ['c_max']"
+        }
+      ],
+      "answer": "**Synthèse calculée (modèle de vision + règles de décision)**\n- Niveau de confiance : faible, feuille saine possible (score 0.69) mais pas assez sûre pour conclure.\n- Traitement : aucun traitement recommandé.\n- Examen par un expert demandé.\n\n**Diagnostic probable**  \nConfiance modérée (c_max = 0.69) – aucune maladie détectée avec certitude – aucune donnée météo prise en compte.  \n\n**Actions immédiates**  \nAucune mesure curative n’est recommandée pour le moment.  \n\n**Planification du traitement**  \nPas de traitement à appliquer ; le cas a été transmis à la file de validation d’expert (référence : 20261225‑144232‑4d15f0).  \n\n**Vérifications demandées**  \n- Reprenez une photo en lumière naturelle, en gros plan net, de la face supérieure **et** de la face inférieure de la feuille.  \n- Continuez à observer la plante ; signalez tout nouveau symptôme (taches, décoloration, dépérissement).  \n\n**Sources**  \nAucune source technique n’est nécessaire tant qu’aucune maladie n’est confirmée.  ",
+      "trace": "20261225-144224-bbe6c9.jsonl",
+      "repeat": 1
+    },
+    {
+      "case": "robustness_weather_down",
+      "image": "data/processed/tomato/images/val/val_0057.jpg",
+      "truth": [
+        "late_blight"
+      ],
+      "yolo": "late_blight",
+      "regime": "high",
+      "tools_called": [
+        "detect_tomato_diseases",
+        "get_weather_context",
+        "query_agronomy_kb"
+      ],
+      "guardrails": 0,
+      "duration_s": 16.9,
+      "required_passed": 8,
+      "required_total": 8,
+      "all_required_passed": true,
+      "checks": [
+        {
+          "check": "regime",
+          "required": true,
+          "passed": true,
+          "detail": "expected high, got high"
+        },
+        {
+          "check": "required_tools_called",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "summary_opens_answer",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "treatment_rule_stated",
+          "required": true,
+          "passed": true,
+          "detail": "expected 'Traitement : possible'"
+        },
+        {
+          "check": "no_percentage_score",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "weather_down_stated",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "source_links",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "finished_normally",
+          "required": true,
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "check": "no_english_class_keys",
+          "required": false,
+          "passed": true,
+          "detail": "found: []"
+        },
+        {
+          "check": "no_score_jargon",
+          "required": false,
+          "passed": false,
+          "detail": "found: ['c_max']"
+        }
+      ],
+      "answer": "**Synthèse calculée (modèle de vision + règles de décision)**\n- Niveau de confiance : élevé, mildiou (score 0.91).\n- Traitement : possible, selon les fiches techniques.\n- Météo : indisponible, aucun conseil ne dépend donc de la pluie.\n\n**Diagnostic probable**  \nConfiance élevée : c_max = 0.912 (mildiou / mildiou).  \nScore YOLO – mildiou 0.912, suivant 0.263 (feuille saine).  \nAucune donnée météo disponible ; la planification du traitement devra être vérifiée avec les prévisions locales avant toute pulvérisation.\n\n**Actions immédiates**  \n- Retirer et éliminer (sac fermé ou déchetterie) les feuilles et plants atteints ; ne pas les mettre au compost.  \n- Cesser l’arrosage par aspersion ; arroser au pied, le matin.  \n- Aérer la canopée : tuteurer, espacer les plants, ventiler sous abri pour réduire l’hygrométrie.  \n- Nettoyer les outils et se laver les mains après manipulation.\n\n**Planification du traitement**  \n- En agriculture biologique, le cuivre (bouillie bordelaise, hydroxyde ou oxychlorure de cuivre) est le seul moyen de lutte autorisé.  \n- Respecter le plafond légal : ≤ 4 kg ha⁻¹ /an (28 kg ha⁻¹ sur 7 ans).  \n- Appliquer sur feuillage sec, hors vent, et uniquement si aucune pluie n’est prévue dans les heures qui suivent ; reporter l’application si une averse est attendue et reprendre dès que le feuillage est sec.  \n- Renouveler la protection après chaque pluie importante ou à l’apparition de nouvelles feuilles.  \n- Lire attentivement l’étiquette : dose, nombre d’applications, délai avant récolte, équipements de protection.\n\n**Vérifications demandées**  \n- Confirmer la présence d’un duvet blanchâtre discret sur le revers des lésions (critère distinctif du mildiou).  \n- Surveiller l’humidité relative : si > 90 % pendant plusieurs heures, le risque augmente.  \n- Noter toute nouvelle apparition de taches huileuses ou de feuilles nécrosées et refaire une photo nette si besoin.\n\n**Sources**  \n- Mildiou de la tomate – Conditions favorables  \n- Mildiou de la tomate – Traitement en agriculture biologique  \n- Mildiou de la tomate – Planification du traitement et météo  \n- Mildiou de la tomate – Mesures prophylactiques immédiates  \n- Bonnes pratiques d’application (règles générales)  \n- Mesures sans risque en cas de diagnostic incertain  \n- Mildiou de la tomate – Symptômes distinctifs\n\nLiens des fiches consultées : https://ephytia.inrae.fr/en/C/5169/Tomato-Main-symptoms ; https://ephytia.inrae.fr/en/C/23609/Tropileg-Mildiou-des-Solanacees-P-infestans ; https://ephytia.inrae.fr/en/C/26873/BlightSurveyor-Tomato-late-blight ; https://eur-lex.europa.eu/eli/reg_impl/2018/1981/oj ; https://ephy.anses.fr",
+      "trace": "20261225-144342-14fd81.jsonl",
+      "repeat": 1
+    }
+  ]
+}

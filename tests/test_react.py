@@ -109,7 +109,9 @@ def test_low_regime_review_gets_real_photo_and_yolo_output():
     run(llm, tools)
     name, args = tools.calls[-1]
     assert name == "flag_for_expert_review"
-    assert args == {"reason": "image illisible", "image_path": "leaf.jpg", "yolo_output": LOW}
+    assert args["image_path"] == "leaf.jpg" and args["yolo_output"] == LOW
+    assert "image illisible" in args["reason"]  # the LLM's note is kept, after the code's facts
+    assert "c_max=" in args["reason"]           # the facts come from the policy, not the LLM
 
 
 def test_unknown_tool_is_refused_and_loop_continues():
@@ -205,8 +207,6 @@ def test_kb_warnings_parsing():
     assert kb_warnings("x\nSources : https://a") == []
 
 
-# ---------- malformed tool calls rejected by the API ----------
-
 def invalid_tool_call_error() -> openai.BadRequestError:
     request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
     return openai.BadRequestError(
@@ -243,9 +243,6 @@ def test_repeated_rejections_give_the_safe_fallback():
     answer, trace = run(RejectingLLM(10), FakeTools(MODERATE))
     assert answer == FALLBACK_ANSWER
     assert sum(1 for e in trace.events if e.get("invalid_tool_call")) == 3
-
-
-# ---------- the code-computed summary and the rain rule ----------
 
 def test_summary_opens_the_answer_and_rain_is_announced_to_the_llm():
     class RainyTools(FakeTools):

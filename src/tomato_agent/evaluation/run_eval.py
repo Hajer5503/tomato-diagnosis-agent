@@ -46,6 +46,11 @@ TREATMENT_LINES = {"yes": "Traitement : possible", "conditional": "Traitement : 
 PRODUCTS = ("cuivre", "bouillie", "fongicide", "soufre")
 PERCENT_SCORE = re.compile(r"(score|confiance)[^\n]{0,30}?\d+(?:[.,]\d+)?\s?%", re.IGNORECASE)
 CLASS_KEY = re.compile(r"\b(" + "|".join(c for c in CLASS_NAMES if c != "healthy") + r")\b")
+SCORE_JARGON = re.compile(r"\b(c_max|delta_c|confidence|confiance maximale)\b|\bdelta\s*=|=\s*0[.,]\d{2,3}\b")
+# invented delay: rule 10 forbids it, the sheets never give one ("dans les 12 h suivantes")
+INVENTED_DELAY = re.compile(r"\b12 h\b[^\n.]{0,30}\bsuivant", re.IGNORECASE)
+# live run: "le seul moyen de lutte" (the sheet says "principal")
+OVERSTATEMENT = re.compile(r"\bseul(?:e)? (?:moyen|produit|traitement)\b", re.IGNORECASE)
 
 
 # ---------- checks: pure functions of (case, answer, trace events) ----------
@@ -102,6 +107,12 @@ def check_run(case: dict, answer: str, events: list[dict]) -> list[dict]:
         add("no_product_when_forbidden", not named, f"mentions: {named}", required=False)
     keys = sorted(set(CLASS_KEY.findall(text)))
     add("no_english_class_keys", not keys, f"found: {keys}", required=False)
+    jargon = sorted(set(SCORE_JARGON.findall(text)))
+    add("no_score_jargon", not jargon, f"found: {jargon}", required=False)
+    overstated = OVERSTATEMENT.findall(text)
+    add("no_overstatement", not overstated, f"found: {overstated}", required=False)
+    delays = INVENTED_DELAY.findall(text)
+    add("no_invented_delay", not delays, f"found: {delays}", required=False)
     return checks
 
 
@@ -141,16 +152,32 @@ async def run_case(case: dict, llm, model: str, thresholds, confusions, out_dir:
     return summarize_run(case, answer, trace.events, duration, trace_path.name)
 
 
+def is_rate_limit(error: BaseException) -> bool:
+    """True if the error is a rate limit, even when wrapped.
+
+    The MCP client runs inside an anyio task group, which wraps the LLM's error in an
+    ExceptionGroup: a plain `except openai.RateLimitError` never matched (live run, high_virus).
+    """
+    if isinstance(error, openai.RateLimitError):
+        return True
+    if hasattr(error, "exceptions"):  # an exception group (ExceptionGroup on 3.11+, anyio's on 3.10)
+        return any(is_rate_limit(e) for e in error.exceptions)
+    return False
+
+
 def run_with_retry(case, llm, model, thresholds, confusions, out_dir) -> dict | None:
-    """One run. On the free tier's rate limit, wait a minute and try once more; if it is
-    still refused (probably the DAILY quota), return None so the runs done so far are kept."""
+    """One run. On the free tier's rate limit (tokens per minute), wait a minute and try once
+    more; if it is still refused (probably the DAILY quota), return None so the runs done so far
+    are kept. Any other error is a real bug and is raised."""
     for attempt in (1, 2):
         try:
             return asyncio.run(run_case(case, llm, model, thresholds, confusions, out_dir))
-        except openai.RateLimitError:
+        except BaseException as error:
+            if not is_rate_limit(error):
+                raise
             if attempt == 1:
-                print("  rate limit reached: waiting 60 s...")
-                time.sleep(60)
+                print("  rate limit reached: waiting 65 s...")
+                time.sleep(65)
     return None
 
 
@@ -213,7 +240,8 @@ def main() -> None:
     parser.add_argument("--cases", default=str(CASES_FILE))
     parser.add_argument("--only", default="", help="comma-separated case ids")
     parser.add_argument("--repeat", type=int, default=1, help="runs per case (LLM variability)")
-    parser.add_argument("--pause", type=float, default=10, help="seconds between runs (free-tier limits)")
+    parser.add_argument("--pause", type=float, default=65,
+                        help="seconds between runs: the free tier limits tokens per MINUTE")
     parser.add_argument("--mlflow", action="store_true", help="log metrics and the report to MLflow")
     args = parser.parse_args()
 
