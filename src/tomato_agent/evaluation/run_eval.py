@@ -53,7 +53,10 @@ SCORE_JARGON = re.compile(
 # a section header followed directly by another header: the LLM left the section empty
 EMPTY_SECTION = re.compile(r"(\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")
 # invented delay: rule 10 forbids it, the sheets never give one ("dans les 12 h suivantes")
-INVENTED_DELAY = re.compile(r"\b12 h\b[^\n.]{0,30}\bsuivant", re.IGNORECASE)
+INVENTED_DELAY = re.compile(
+    r"\b12 h\b[^\n.]{0,30}\bsuivant|\bau[\s\u2011-]+del\u00e0\s+de\s+12 h\b", re.IGNORECASE
+)
+# live run: "(au‑delà de 12 h)" slipped past the first pattern (non-breaking hyphen)
 # live run: "le seul moyen de lutte" (the sheet says "principal")
 OVERSTATEMENT = re.compile(r"\bseul(?:e)? (?:moyen|produit|traitement)\b", re.IGNORECASE)
 

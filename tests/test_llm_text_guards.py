@@ -216,3 +216,22 @@ def test_clean_llm_text_removes_yolo_score_assignment():
     from tomato_agent.agent.prompts import clean_llm_text as clean
     out = clean("confiance modérée, YOLO score = 0.755, humidité moyenne = 93 %")
     assert "score =" not in out and "humidité moyenne = 93 %" in out
+
+
+def test_clean_llm_text_removes_bare_delta_assignment():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("Confiance : (alternariose) – delta = 0.65 vs. gale bactérienne (0.141).")
+    assert "delta =" not in out and "0.65" not in out
+
+
+def test_clean_llm_text_removes_delta_with_comma_decimal_and_narrow_space():
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean("septoriose – delta\u202f= 0,755 – aucune autre classe")
+    assert "delta" not in out and "0,755" not in out
+
+
+def test_invented_delay_check_flags_au_dela_de_12_h_with_non_breaking_hyphen():
+    checks = _checks_for(
+        "Il faut attendre que la pluie soit passée (au\u2011delà de 12 h)."
+    )
+    assert checks["no_invented_delay"]["passed"] is False

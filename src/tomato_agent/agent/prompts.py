@@ -111,8 +111,8 @@ _KEY_IN_PARENS = re.compile(r"\s*\((" + "|".join(CLASS_NAMES) + r")\)")
 _BARE_KEY = re.compile(r"\b(" + "|".join(CLASS_NAMES) + r")\b")
 _CONFIDENCE_TAG = re.compile(r"\s*\(confidence = [\d.,]+\)")  # live run: "(confidence = 0.441)"
 _REGIME_TAG = re.compile(r"régime\s*(?:=|:)?\s*(high|moderate|low)", re.IGNORECASE)  # "Régime : low"
-_SCORE_ASSIGN = re.compile(r"\b(?:YOLO\s+)?(?:score|c_max|delta_c)\s*=\s*[\d.,]+\s*(?:,\s*)?")
-# bare "c_max = 0.69, " and "YOLO score = 0.755, "
+_SCORE_ASSIGN = re.compile(r"\b(?:YOLO\s+)?(?:score|c_max|delta_c|delta)\s*=\s*[\d.,]+\s*(?:,\s*)?")
+# bare "c_max = 0.69, ", "YOLO score = 0.755, " and "delta = 0.65" (live run, moderate cases)
 # The sheets say "principal moyen de lutte"; the LLM wrote "seul" (live run, weather-down case).
 _SEUL_MOYEN = re.compile(r"le seul moyen de lutte")
 _EMPTY_HEADER = re.compile(r"(?:\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")  # heading with no text
