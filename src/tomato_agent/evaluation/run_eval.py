@@ -52,6 +52,8 @@ SCORE_JARGON = re.compile(
     r"|\bYOLO\s+score\b|\bconfiance\s*:?\s*0[.,]\d")
 # a section header followed directly by another header: the LLM left the section empty
 EMPTY_SECTION = re.compile(r"(\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")
+# garbled label: "Confiance : (alternariose) – ..." or "Confiance basse : (TYLCV) – vs ..." (live runs)
+GARBLED_LABEL = re.compile(r"Confiance[^:\n]{0,20}:\s*\([^()\n]+\)\s*[–-]")
 # invented delay: rule 10 forbids it, the sheets never give one ("dans les 12 h suivantes")
 INVENTED_DELAY = re.compile(
     r"\b12 h\b[^\n.]{0,30}\bsuivant|\bau[\s\u2011-]+del\u00e0\s+de\s+12 h\b", re.IGNORECASE
@@ -121,6 +123,8 @@ def check_run(case: dict, answer: str, events: list[dict]) -> list[dict]:
     add("no_overstatement", not overstated, f"found: {overstated}", required=False)
     empty = EMPTY_SECTION.findall(text)
     add("no_empty_section", not empty, f"found: {empty}", required=False)
+    garbled = GARBLED_LABEL.findall(text)
+    add("no_garbled_label", not garbled, f"found: {garbled}", required=False)
     delays = INVENTED_DELAY.findall(text)
     add("no_invented_delay", not delays, f"found: {delays}", required=False)
     return checks

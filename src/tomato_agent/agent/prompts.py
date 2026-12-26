@@ -44,6 +44,11 @@ Rules:
    and never add "seul", "toujours" or "jamais" unless the passage itself says so.
 14. Every heading you write must be followed by text under it. If you have nothing to say under a
    heading, leave the heading out entirely.
+15. Never open a line with a label followed by a class name in brackets, such as
+   "Confiance : (alternariose) –".
+   Write the label, the value, then the class name in plain words. Wrong: « Confiance : (alternariose) – vs
+   gale bactérienne ». Right: « Diagnostic : alternariose, confiance modérée ; hypothèse concurrente : gale
+   bactérienne. »
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
 **Diagnostic probable** (confidence level, YOLO scores, weather evidence),

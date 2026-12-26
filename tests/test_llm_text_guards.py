@@ -235,3 +235,20 @@ def test_invented_delay_check_flags_au_dela_de_12_h_with_non_breaking_hyphen():
         "Il faut attendre que la pluie soit passée (au\u2011delà de 12 h)."
     )
     assert checks["no_invented_delay"]["passed"] is False
+
+
+def test_garbled_label_check_flags_class_name_in_brackets():
+    answer = "**Diagnostic probable**\nConfiance : (alternariose) – vs gale bactérienne."
+    checks = _checks_for(answer)
+    assert checks["no_garbled_label"]["passed"] is False
+
+
+def test_garbled_label_check_flags_low_regime_form():
+    checks = _checks_for("Confiance basse : (TYLCV) – vs mosaïque. Le modèle ne permet pas de trancher.")
+    assert checks["no_garbled_label"]["passed"] is False
+
+
+def test_garbled_label_check_passes_plain_wording():
+    answer = "Diagnostic : alternariose, confiance modérée ; hypothèse concurrente : gale bactérienne."
+    checks = _checks_for(answer)
+    assert checks["no_garbled_label"]["passed"] is True
