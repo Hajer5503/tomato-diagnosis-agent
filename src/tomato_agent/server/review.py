@@ -9,6 +9,7 @@ Show the queue (from the project root):
     python -m tomato_agent.server.review
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -35,11 +36,27 @@ def new_case_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
 
 
+def image_sha256(path: Path) -> str | None:
+    """Content hash of a photo, or None when the file is missing."""
+    if not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def flag_case(image_path: str, yolo_output: dict, reason: str, review_dir: Path | None = None) -> dict:
-    """Save one case for expert review. Returns the saved record."""
+    """Save one case for expert review. Returns the saved record.
+
+    The same photo is queued once while its case is still pending: a retried evaluation run,
+    or a farmer sending the same photo twice, returns the existing case instead of a duplicate.
+    """
     if not reason or not reason.strip():
         raise ReviewError("invalid_reason", "A reason is required so the expert knows what to check.")
     review_dir = review_dir or REVIEW_DIR  # read at call time (tests replace REVIEW_DIR)
+    sha = image_sha256(Path(image_path))
+    if sha is not None:
+        for existing in load_queue(review_dir):
+            if existing.get("status") == "pending" and existing.get("image_sha256") == sha:
+                return existing
     case_id = new_case_id()
 
     stored_image = None
@@ -57,6 +74,7 @@ def flag_case(image_path: str, yolo_output: dict, reason: str, review_dir: Path 
             "status": "pending",
             "reason": reason.strip(),
             "image_path": str(image_path),
+            "image_sha256": sha,
             "stored_image": stored_image.as_posix() if stored_image else None,
             "yolo_top_class": summary.get("top_class"),
             "yolo_c_max": summary.get("c_max"),

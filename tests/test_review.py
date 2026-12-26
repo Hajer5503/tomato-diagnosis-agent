@@ -29,15 +29,37 @@ def test_case_is_saved_with_a_copy_of_the_photo(tmp_path, photo):
 
 def test_queue_is_one_json_line_per_case(tmp_path, photo):
     queue_dir = tmp_path / "queue"
+    other = tmp_path / "other.jpg"
+    Image.new("RGB", (32, 32), "red").save(other, format="JPEG")
     flag_case(str(photo), YOLO_OUTPUT, "first", review_dir=queue_dir)
-    flag_case(str(photo), YOLO_OUTPUT, "second", review_dir=queue_dir)
+    flag_case(str(other), YOLO_OUTPUT, "second", review_dir=queue_dir)
     lines = (queue_dir / "queue.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["reason"] for line in lines] == ["first", "second"]
     assert len(load_queue(queue_dir)) == 2
 
 
-def test_case_ids_are_unique(tmp_path, photo):
-    ids = {flag_case(str(photo), YOLO_OUTPUT, "x", review_dir=tmp_path)["case_id"] for _ in range(20)}
+def test_same_photo_is_not_queued_twice_while_pending(tmp_path, photo):
+    # live run: an eval retry queued val_0054 twice, so the expert would review it twice
+    queue_dir = tmp_path / "queue"
+    first = flag_case(str(photo), YOLO_OUTPUT, "first", review_dir=queue_dir)
+    second = flag_case(str(photo), YOLO_OUTPUT, "retry", review_dir=queue_dir)
+    assert second["case_id"] == first["case_id"]
+    assert len(load_queue(queue_dir)) == 1
+
+
+def test_same_photo_is_queued_again_once_the_first_case_is_closed(tmp_path, photo):
+    queue_dir = tmp_path / "queue"
+    first = flag_case(str(photo), YOLO_OUTPUT, "first", review_dir=queue_dir)
+    lines = (queue_dir / "queue.jsonl").read_text(encoding="utf-8").splitlines()
+    closed = json.loads(lines[0]) | {"status": "labelled"}
+    (queue_dir / "queue.jsonl").write_text(json.dumps(closed) + "\n", encoding="utf-8")
+    again = flag_case(str(photo), YOLO_OUTPUT, "new visit", review_dir=queue_dir)
+    assert again["case_id"] != first["case_id"]
+
+
+def test_case_ids_are_unique(tmp_path):
+    # no file on disk, so no dedupe: each call makes a new case
+    ids = {flag_case("gone.jpg", YOLO_OUTPUT, "x", review_dir=tmp_path)["case_id"] for _ in range(20)}
     assert len(ids) == 20
 
 
