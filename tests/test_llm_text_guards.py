@@ -252,3 +252,19 @@ def test_garbled_label_check_passes_plain_wording():
     answer = "Diagnostic : alternariose, confiance modérée ; hypothèse concurrente : gale bactérienne."
     checks = _checks_for(answer)
     assert checks["no_garbled_label"]["passed"] is True
+
+
+def _yolo(*ranked):
+    return {"status": "ok", "summary": {"classes_ranked": [{"class": c, "confidence": s} for c, s in ranked]}}
+
+
+def test_healthy_second_is_reported_to_the_farmer():
+    decision = decide(_yolo(("early_blight", 0.795), ("healthy", 0.406), ("bacterial_spot", 0.141)))
+    assert decision.healthy_rival == 0.406
+    assert "Feuille saine aussi possible (score 0.41)" in computed_summary(decision)
+
+
+def test_healthy_not_second_is_not_reported():
+    decision = decide(_yolo(("septoria_leaf_spot", 0.755), ("healthy", 0.0)))
+    assert decision.healthy_rival is None
+    assert "Feuille saine aussi possible" not in computed_summary(decision)

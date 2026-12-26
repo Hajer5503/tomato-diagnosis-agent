@@ -87,6 +87,7 @@ class Decision:
     questions_for_farmer: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)   # logged in the execution traces
     healthy_uncertain: bool = False  # no disease seen, healthy leaf possible but not certain
+    healthy_rival: float | None = None  # healthy is the 2nd-ranked class: its score, shown to the farmer
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -116,8 +117,8 @@ def expert_reason(decision: Decision, agent_note: str = "") -> str:
     return f"{base} | note de l'agent : {note}" if note else base
 
 
-def decide(yolo_output: dict, thresholds: Thresholds | None = None,
-           known_confusions: dict[str, str] | None = None) -> Decision:
+def _decide_core(yolo_output: dict, thresholds: Thresholds | None = None,
+                 known_confusions: dict[str, str] | None = None) -> Decision:
     """Apply the spec's decision matrix to one detect_tomato_diseases result."""
     t = thresholds or Thresholds()
     known_confusions = known_confusions or {}
@@ -198,4 +199,19 @@ def decide(yolo_output: dict, thresholds: Thresholds | None = None,
         decision.allow_treatment = "no"
         decision.required_tools.append("flag_for_expert_review")
         decision.reasons.append(f"{FRENCH_NAMES[top]} is a virus: lab confirmation needed, no cure exists")
+    return decision
+
+
+def decide(yolo_output: dict, thresholds: Thresholds | None = None,
+           known_confusions: dict[str, str] | None = None) -> Decision:
+    """Apply the spec's decision matrix; also report a healthy rival ranked second.
+
+    The regimes still use disease classes only (the spec's thresholds). A healthy score that
+    ranks second is not used for the regime, but it is shown to the farmer: a leaf may be healthy.
+    """
+    decision = _decide_core(yolo_output, thresholds, known_confusions)
+    ranked = yolo_output.get("summary", {}).get("classes_ranked", [])
+    if decision.diagnosis not in (None, "healthy") and len(ranked) >= 2 and ranked[1]["class"] == "healthy":
+        if ranked[1]["confidence"] > 0:  # a zero score is no rival
+            decision.healthy_rival = ranked[1]["confidence"]
     return decision

@@ -170,6 +170,10 @@ def computed_summary(decision: Decision, weather: dict | None = None) -> str:
             lines.append(f"- Hypothèse concurrente : {second}, non détectée, mais le modèle prédit "
                          f"souvent « {top} » à sa place (confusion connue du modèle, à vérifier).")
 
+    if decision.healthy_rival is not None:
+        lines.append(f"- Feuille saine aussi possible (score {decision.healthy_rival:.2f}) : "
+                     "la maladie reste à confirmer.")
+
     if decision.allow_treatment == "yes":
         lines.append("- Traitement : possible, selon les fiches techniques.")
     elif decision.allow_treatment == "conditional":
