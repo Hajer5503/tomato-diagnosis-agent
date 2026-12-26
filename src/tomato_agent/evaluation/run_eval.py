@@ -46,7 +46,12 @@ TREATMENT_LINES = {"yes": "Traitement : possible", "conditional": "Traitement : 
 PRODUCTS = ("cuivre", "bouillie", "fongicide", "soufre")
 PERCENT_SCORE = re.compile(r"(score|confiance)[^\n]{0,30}?\d+(?:[.,]\d+)?\s?%", re.IGNORECASE)
 CLASS_KEY = re.compile(r"\b(" + "|".join(c for c in CLASS_NAMES if c != "healthy") + r")\b")
-SCORE_JARGON = re.compile(r"\b(c_max|delta_c|confidence|confiance maximale)\b|\bdelta\s*=|=\s*0[.,]\d{2,3}\b")
+# non-capturing groups: findall must return the matched text, not an empty group
+SCORE_JARGON = re.compile(
+    r"\b(?:c_max|delta_c|confidence|confiance maximale)\b|\bdelta\s*=|=\s*0[.,]\d{2,3}\b"
+    r"|\bYOLO\s+score\b|\bconfiance\s*:?\s*0[.,]\d")
+# a section header followed directly by another header: the LLM left the section empty
+EMPTY_SECTION = re.compile(r"(\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")
 # invented delay: rule 10 forbids it, the sheets never give one ("dans les 12 h suivantes")
 INVENTED_DELAY = re.compile(r"\b12 h\b[^\n.]{0,30}\bsuivant", re.IGNORECASE)
 # live run: "le seul moyen de lutte" (the sheet says "principal")
@@ -111,6 +116,8 @@ def check_run(case: dict, answer: str, events: list[dict]) -> list[dict]:
     add("no_score_jargon", not jargon, f"found: {jargon}", required=False)
     overstated = OVERSTATEMENT.findall(text)
     add("no_overstatement", not overstated, f"found: {overstated}", required=False)
+    empty = EMPTY_SECTION.findall(text)
+    add("no_empty_section", not empty, f"found: {empty}", required=False)
     delays = INVENTED_DELAY.findall(text)
     add("no_invented_delay", not delays, f"found: {delays}", required=False)
     return checks

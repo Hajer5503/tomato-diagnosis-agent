@@ -166,3 +166,29 @@ def test_known_confusion_summary_does_not_mention_validation_data():
     text = computed_summary(d, {"status": "ok"})
     assert "données de validation" not in text
     assert "confusion connue du modèle" in text
+
+
+def test_score_jargon_detail_shows_matched_text():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : faible.\n\n"
+                         "scores : maladie = 0.441, mosaïque = 0.33.")
+    assert checks["no_score_jargon"]["passed"] is False
+    assert "= 0.441" in checks["no_score_jargon"]["detail"]
+
+
+def test_score_jargon_catches_yolo_score_and_confiance_number():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : modéré.\n\n"
+                         "Régime modéré, confiance 0.755 (septoriose), YOLO score 0.755.")
+    assert checks["no_score_jargon"]["passed"] is False
+
+
+def test_empty_section_check_flags_header_followed_by_header():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : modéré.\n\n"
+                         "**Diagnostic probable**  \n\n**Actions immédiates**  \n- Isoler le plant.")
+    assert checks["no_empty_section"]["passed"] is False
+
+
+def test_empty_section_check_passes_filled_sections():
+    checks = _checks_for("**Synthèse calculée**\n- Niveau de confiance : modéré.\n\n"
+                         "**Diagnostic probable**  \nConfiance modérée.\n\n"
+                         "**Actions immédiates**  \n- Isoler.")
+    assert checks["no_empty_section"]["passed"] is True
