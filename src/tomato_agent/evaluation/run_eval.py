@@ -48,17 +48,28 @@ PERCENT_SCORE = re.compile(r"(score|confiance)[^\n]{0,30}?\d+(?:[.,]\d+)?\s?%", 
 CLASS_KEY = re.compile(r"\b(" + "|".join(c for c in CLASS_NAMES if c != "healthy") + r")\b")
 # non-capturing groups: findall must return the matched text, not an empty group
 SCORE_JARGON = re.compile(
-    r"\b(?:c_max|delta_c|confidence|confiance maximale)\b|\bdelta\s*=|=\s*0[.,]\d{2,3}\b"
+    r"\b(?:c_max|delta_c|confidence|confiance maximale)\b|c\u2098\u2090\u2093|\bdelta\s*=|=\s*0[.,]\d{2,3}\b"
     r"|\bYOLO\s+score\b|\bconfiance\s*:?\s*0[.,]\d")
 # a section header followed directly by another header: the LLM left the section empty
 EMPTY_SECTION = re.compile(r"(\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")
 # garbled label: "Confiance : (alternariose) – ..." or "Confiance basse : (TYLCV) – vs ..." (live runs)
 GARBLED_LABEL = re.compile(r"Confiance[^:\n]{0,20}:\s*\([^()\n]+\)\s*[–-]")
 # invented delay: rule 10 forbids it, the sheets never give one ("dans les 12 h suivantes")
-INVENTED_DELAY = re.compile(
-    r"\b12 h\b[^\n.]{0,30}\bsuivant|\bau[\s\u2011-]+del\u00e0\s+de\s+12 h\b", re.IGNORECASE
-)
-# live run: "(au‑delà de 12 h)" slipped past the first pattern (non-breaking hyphen)
+# no sheet gives a 12 h delay (checked in kb/sheets): any "12 h" in an answer is invented
+INVENTED_DELAY = re.compile(r"\b12 h\b")
+# the Synthèse's main disease and the "Diagnostic :" line must name the same disease (live run: swapped)
+TOP_NAME = re.compile(r"Niveau de confiance : (?:modéré|élevé), ([^(\n]+?) \(score")
+DIAG_NAME = re.compile(r"Diagnostic : ([^,;\n(]+)")
+
+
+def diagnosis_mismatch(full_answer: str, llm_text: str) -> str | None:
+    # the Synthèse is written by code, so the top disease is read from the full answer;
+    # the "Diagnostic :" line comes from the LLM part
+    top, diag = TOP_NAME.search(full_answer), DIAG_NAME.search(llm_text)
+    if not top or not diag:
+        return None
+    t, d = top.group(1).strip(), diag.group(1).strip()
+    return None if t == d else f"synthèse: {t} / diagnostic: {d}"
 # live run: "le seul moyen de lutte" (the sheet says "principal")
 OVERSTATEMENT = re.compile(r"\bseul(?:e)? (?:moyen|produit|traitement)\b", re.IGNORECASE)
 
@@ -127,6 +138,8 @@ def check_run(case: dict, answer: str, events: list[dict]) -> list[dict]:
     add("no_garbled_label", not garbled, f"found: {garbled}", required=False)
     delays = INVENTED_DELAY.findall(text)
     add("no_invented_delay", not delays, f"found: {delays}", required=False)
+    mismatch = diagnosis_mismatch(answer, text)
+    add("no_diagnosis_mismatch", mismatch is None, f"found: {mismatch}", required=True)
     return checks
 
 

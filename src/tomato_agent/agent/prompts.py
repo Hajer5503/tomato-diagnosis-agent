@@ -45,10 +45,10 @@ Rules:
 14. Every heading you write must be followed by text under it. If you have nothing to say under a
    heading, leave the heading out entirely.
 15. Never open a line with a label followed by a class name in brackets, such as
-   "Confiance : (alternariose) –".
-   Write the label, the value, then the class name in plain words. Wrong: « Confiance : (alternariose) – vs
-   gale bactérienne ». Right: « Diagnostic : alternariose, confiance modérée ; hypothèse concurrente : gale
-   bactérienne. »
+   "Confiance : (<maladie>) –".
+   Write the label, the value, then the class name in plain words. Wrong: « Confiance : (<maladie>) – vs
+   <autre maladie> ». Right: « Diagnostic : <maladie principale>, confiance <niveau> ; hypothèse concurrente :
+   <autre maladie>. » Name the disease the computed summary gives first, and never swap them.
 
 Final answer: in FRENCH, concise (about 250 words), with these Markdown headings:
 **Diagnostic probable** (confidence level, YOLO scores, weather evidence),
@@ -116,12 +116,15 @@ _KEY_IN_PARENS = re.compile(r"\s*\((" + "|".join(CLASS_NAMES) + r")\)")
 _BARE_KEY = re.compile(r"\b(" + "|".join(CLASS_NAMES) + r")\b")
 _CONFIDENCE_TAG = re.compile(r"\s*\(confidence = [\d.,]+\)")  # live run: "(confidence = 0.441)"
 _REGIME_TAG = re.compile(r"régime\s*(?:=|:)?\s*(high|moderate|low)", re.IGNORECASE)  # "Régime : low"
-_SCORE_ASSIGN = re.compile(r"\b(?:YOLO\s+)?(?:score|c_max|delta_c|delta)\s*=\s*[\d.,]+\s*(?:,\s*)?")
+_SCORE_ASSIGN = re.compile(
+    r"\b(?:YOLO\s+)?(?:score|c_max|delta_c|delta)\s*=\s*[\d.,]+\s*(?:,\s*)?"
+    r"|c\u2098\u2090\u2093\s*=\s*[\d.,]+\s*(?:,\s*)?")
 # bare "c_max = 0.69, ", "YOLO score = 0.755, " and "delta = 0.65" (live run, moderate cases)
 # The sheets say "principal moyen de lutte"; the LLM wrote "seul" (live run, weather-down case).
 _SEUL_MOYEN = re.compile(r"le seul moyen de lutte")
 _EMPTY_HEADER = re.compile(r"(?:\*\*[^*\n]+\*\*|###[^\n]+)[ \t]*\n\s*(?=\*\*|###)")  # heading with no text
-_SCORE_PAREN = re.compile(r"\s*\([^()\n]*\b(?:c_max|delta_c)\b[^()\n]*\)")  # "(c_max = 0.69, ...)"
+# "(c_max = 0.69, ...)" and "(cₘₐₓ = 0,755)"
+_SCORE_PAREN = re.compile(r"\s*\([^()\n]*(?:\bc_max\b|\bdelta_c\b|c\u2098\u2090\u2093)[^()\n]*\)")
 
 
 def clean_llm_text(text: str) -> str:

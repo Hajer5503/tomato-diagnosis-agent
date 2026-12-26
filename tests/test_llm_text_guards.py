@@ -268,3 +268,30 @@ def test_healthy_not_second_is_not_reported():
     decision = decide(_yolo(("septoria_leaf_spot", 0.755), ("healthy", 0.0)))
     assert decision.healthy_rival is None
     assert "Feuille saine aussi possible" not in computed_summary(decision)
+
+
+def test_diagnosis_mismatch_is_a_required_failure():
+    answer = ("**Synthèse calculée**\n- Niveau de confiance : modéré, alternariose (score 0.80).\n\n"
+              "**Diagnostic probable**  \nDiagnostic : gale bactérienne, confiance modérée.")
+    checks = _checks_for(answer)
+    assert checks["no_diagnosis_mismatch"]["passed"] is False
+    assert checks["no_diagnosis_mismatch"]["required"] is True
+
+
+def test_matching_diagnosis_passes():
+    answer = ("**Synthèse calculée**\n- Niveau de confiance : modéré, alternariose (score 0.80).\n\n"
+              "**Diagnostic probable**  \nDiagnostic : alternariose, confiance modérée.")
+    assert _checks_for(answer)["no_diagnosis_mismatch"]["passed"] is True
+
+
+def test_twelve_hours_in_any_wording_is_invented():
+    checks = _checks_for("Il faut attendre la fin de la pluie (au moins 12 h d'absence de pluie).")
+    assert checks["no_invented_delay"]["passed"] is False
+
+
+def test_c_max_subscript_notation_is_stripped_and_flagged():
+    text = "Confiance modérée : septoriose (c\u2098\u2090\u2093 = 0,755). Suite."
+    from tomato_agent.agent.prompts import clean_llm_text as clean
+    out = clean(text)
+    assert "\u2098" not in out and "()" not in out and "septoriose" in out
+    assert _checks_for(text)["no_score_jargon"]["passed"] is False
