@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 dependencies = [
     "mcp[cli]>=1.9,<2",      # FastMCP API (renamed in mcp 2.x)
     "ultralytics>=8.3",      # YOLO11
-    "chromadb>=1.0",         # vector database for the RAG knowledge base
+    "chromadb==1.5.9",       # vector database for the RAG knowledge base (pinned: matches the working venv)
+    "tokenizers==0.23.3",    # used by chromadb's default embedding; pinned to the version in the working venv
     "openai>=1.40",          # OpenAI-compatible client, used for Groq / Gemini
     "python-dotenv>=1.0",    # loads API keys from .env
     "pyyaml>=6.0",           # config files
@@ -20,8 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7", "dvc>=3.50"]
-train = ["mlflow[databricks]>=3.1"]
+dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7"]
+train = ["mlflow>=2.14"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

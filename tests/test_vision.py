@@ -1,5 +1,6 @@
 """Tests for the vision layer. Only the last test needs the trained model (models/best.pt)."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,47 @@ def test_detect_on_a_real_leaf():
         assert all(0.0 <= v <= 1.0 for v in d["bbox_norm"])
         assert d["class_fr"] != d["class"]  # every tomato class has a French name
     assert 0.0 <= out["diseased_share_of_visible_leaves"] <= 1.0
+
+
+def test_loading_the_model_keeps_stdout_clean(tmp_path, monkeypatch, capsys):
+    # live run in Docker: ultralytics printed its settings messages to stdout and broke the MCP protocol
+    import sys
+    import types
+
+    from tomato_agent.server import vision
+
+    class FakeYOLO:
+        def __init__(self, path):
+            print("Creating new Ultralytics Settings file")  # what the real library prints on first run
+
+    fake = types.ModuleType("ultralytics")
+    fake.YOLO = FakeYOLO
+    monkeypatch.setitem(sys.modules, "ultralytics", fake)
+    weights = tmp_path / "unit_test_weights.pt"
+    weights.write_bytes(b"not real weights")
+    vision.load_model(weights)
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "Ultralytics Settings" in err
+
+
+def test_output_at_file_descriptor_level_stays_off_stdout(tmp_path, monkeypatch, capfd):
+    # the real library can write to fd 1 without going through Python's sys.stdout
+    import sys
+    import types
+
+    from tomato_agent.server import vision
+
+    class NoisyYOLO:
+        def __init__(self, path):
+            os.write(1, b"Creating new Ultralytics Settings file\n")
+
+    fake = types.ModuleType("ultralytics")
+    fake.YOLO = NoisyYOLO
+    monkeypatch.setitem(sys.modules, "ultralytics", fake)
+    weights = tmp_path / "unit_test_weights_fd.pt"
+    weights.write_bytes(b"not real weights")
+    vision.load_model(weights)
+    out, err = capfd.readouterr()
+    assert out == ""
+    assert "Ultralytics Settings" in err

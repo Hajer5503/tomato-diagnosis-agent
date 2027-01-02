@@ -4,7 +4,9 @@ Kept separate from the MCP server so it can be tested without MCP, and so the
 server file stays a thin, readable list of tools.
 """
 
+import contextlib
 import os
+import sys
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
@@ -80,15 +82,37 @@ def diseased_share_of_visible_leaves(detections: list[dict]) -> float:
 _models: dict[str, object] = {}
 
 
+@contextlib.contextmanager
+def _stdout_to_stderr():
+    """Send everything written to stdout, including by C-level code, to stderr.
+
+    The MCP server talks to the client over stdout, so any stray output there breaks the protocol.
+    Ultralytics prints first-run settings messages through paths that a Python-level redirect
+    misses, so the file descriptor itself is redirected.
+    """
+    sys.stdout.flush()
+    saved = os.dup(1)
+    try:
+        os.dup2(2, 1)
+        with contextlib.redirect_stdout(sys.stderr):
+            yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved, 1)
+        os.close(saved)
+
+
 def load_model(weights: str | Path):
     """Load YOLO weights once and keep them in memory (loading takes seconds)."""
     key = str(weights)
     if key not in _models:
         if not Path(weights).is_file():
             raise VisionError("model_unavailable", f"YOLO weights not found at '{weights}'.")
-        from ultralytics import YOLO  # slow import: only when actually needed
+        with _stdout_to_stderr():
+            from ultralytics import YOLO  # slow import: only when actually needed
 
-        _models[key] = YOLO(key)
+            model = YOLO(key)
+        _models[key] = model
     return _models[key]
 
 
@@ -101,7 +125,8 @@ def detect(image_path: str | Path, weights: str | Path | None = None) -> dict:
     weights = weights or os.getenv("YOLO_WEIGHTS", DEFAULT_WEIGHTS)
     model = load_model(weights)
     try:
-        result = model.predict(str(image_path), conf=MIN_CONFIDENCE, verbose=False)[0]
+        with _stdout_to_stderr():
+            result = model.predict(str(image_path), conf=MIN_CONFIDENCE, verbose=False)[0]
     except Exception as e:  # noqa: BLE001 - any inference crash becomes a structured error
         raise VisionError("inference_failed", f"YOLO inference failed: {e}") from e
 
