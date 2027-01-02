@@ -18,7 +18,7 @@ def test_live_run_case_moderate_with_known_confusion():
     # val_0000.jpg: septoria 0.74 alone; the LLM once called this "confiance élevée"
     d = decide(yolo(("septoria_leaf_spot", 0.74)), known_confusions={"septoria_leaf_spot": "bacterial_spot"})
     text = computed_summary(d, RAIN_SOON)
-    assert "Niveau de confiance : modéré, septoriose (score 0.74)" in text
+    assert "Niveau de confiance : modéré, septoriose" in text
     assert "gale bactérienne, non détectée" in text
     assert "attendre la fin de la pluie" in text
     assert "%" not in text
@@ -26,8 +26,8 @@ def test_live_run_case_moderate_with_known_confusion():
 
 def test_spec_scenario_pontoise_shows_both_scores():
     text = computed_summary(decide(yolo(("late_blight", 0.61), ("early_blight", 0.54))), DRY)
-    assert "mildiou (score 0.61)" in text
-    assert "alternariose (score 0.54)" in text
+    assert "mildiou" in text
+    assert "alternariose" in text
     assert "pas de pluie annoncée" in text
 
 

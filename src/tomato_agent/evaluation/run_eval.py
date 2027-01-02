@@ -60,7 +60,7 @@ GARBLED_LABEL = re.compile(r"Confiance[^:\n]{0,20}:\s*\([^()\n]+\)\s*[–-]")
 # no sheet gives a 12 h delay (checked in kb/sheets): any "12 h" in an answer is invented
 INVENTED_DELAY = re.compile(r"\b12 h\b")
 # the Synthèse's main disease and the "Diagnostic :" line must name the same disease (live run: swapped)
-TOP_NAME = re.compile(r"Niveau de confiance : (?:modéré|élevé), ([^(\n]+?) \(score")
+TOP_NAME = re.compile(r"Niveau de confiance : (?:modéré|élevé), ([^(\n.]+?)\s*(?:\(|\.|\n)")
 DIAG_NAME = re.compile(r"Diagnostic : ([^,;\n(]+)")
 
 

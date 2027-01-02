@@ -166,28 +166,26 @@ def computed_summary(decision: Decision, weather: dict | None = None) -> str:
     second = FRENCH_NAMES.get(decision.second_candidate, decision.second_candidate)
 
     if decision.healthy_uncertain:
-        confidence = (f"{level}, feuille saine possible (score {decision.c_max:.2f}) "
-                      "mais pas assez sûre pour conclure")
+        confidence = f"{level}, feuille saine possible mais pas assez sûre pour conclure"
     elif decision.regime == "low" and decision.c_max > 0:
-        confidence = f"{level} (score maximal {decision.c_max:.2f}), aucun diagnostic fiable"
+        confidence = f"{level}, aucun diagnostic fiable"
     elif decision.regime == "low":
         confidence = f"{level}, aucune maladie reconnue de façon fiable sur cette photo"
     else:
-        confidence = f"{level}, {top} (score {decision.c_max:.2f})"
+        confidence = f"{level}, {top}"
     lines = ["**Synthèse calculée (modèle de vision + règles de décision)**",
              f"- Niveau de confiance : {confidence}."]
 
     if decision.regime == "moderate" and second:
         c_second = round(decision.c_max - decision.delta_c, 3)
         if c_second > 0:
-            lines.append(f"- Hypothèse concurrente : {second} (score {c_second:.2f}).")
+            lines.append(f"- Hypothèse concurrente : {second}.")
         else:
             lines.append(f"- Hypothèse concurrente : {second}, non détectée, mais le modèle prédit "
                          f"souvent « {top} » à sa place (confusion connue du modèle, à vérifier).")
 
     if decision.healthy_rival is not None:
-        lines.append(f"- Feuille saine aussi possible (score {decision.healthy_rival:.2f}) : "
-                     "la maladie reste à confirmer.")
+        lines.append("- Feuille saine aussi possible : la maladie reste à confirmer.")
 
     if decision.allow_treatment == "yes":
         lines.append("- Traitement : possible, selon les fiches techniques.")

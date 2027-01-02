@@ -31,7 +31,7 @@ def test_healthy_uncertain_instruction_forbids_removing_leaves():
 
 def test_healthy_uncertain_summary_does_not_claim_a_disease_score():
     text = computed_summary(decide(healthy_only(0.695)), None)
-    assert "feuille saine possible (score 0.70)" in text or "feuille saine possible (score 0.69)" in text
+    assert "feuille saine possible mais pas assez sûre" in text
     assert "score maximal" not in text
 
 
@@ -261,7 +261,7 @@ def _yolo(*ranked):
 def test_healthy_second_is_reported_to_the_farmer():
     decision = decide(_yolo(("early_blight", 0.795), ("healthy", 0.406), ("bacterial_spot", 0.141)))
     assert decision.healthy_rival == 0.406
-    assert "Feuille saine aussi possible (score 0.41)" in computed_summary(decision)
+    assert "Feuille saine aussi possible" in computed_summary(decision)
 
 
 def test_healthy_not_second_is_not_reported():
