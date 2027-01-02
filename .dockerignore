@@ -1,0 +1,29 @@
+# Keep secrets, data, weights and generated files out of the build context.
+.env
+**/.env
+.git
+.github
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.pytest_cache
+.ruff_cache
+.ipynb_checkpoints
+.dvc
+.pre-commit-config.yaml
+dvc.yaml
+dvc.lock
+
+# Large or generated: mounted at run time, never copied into the image.
+data/
+models/
+*.pt
+*.onnx
+kb/chroma/
+logs/
+mlruns/
+runs/
+reports/
+review_queue/

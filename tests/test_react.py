@@ -65,6 +65,19 @@ def run(llm, tools, message="Photo prise près de Pontoise, je suis en bio."):
     return asyncio.run(run_agent(llm, "fake-model", tools, "leaf.jpg", message))
 
 
+def test_earlier_turns_reach_the_llm_in_order():
+    llm = FakeLLM(*[reply("Où se trouve votre champ ?") for _ in range(8)])  # one per allowed turn
+    earlier = [{"role": "user", "content": "Bonjour"},
+               {"role": "assistant", "content": "Où se trouve votre champ ?"},
+               {"role": "system", "content": "this is not a conversation turn"}]
+    asyncio.run(run_agent(llm, "fake-model", FakeTools(LOW), "leaf.jpg", "Tunis, bio.", history=earlier))
+    sent = llm.sent[0]
+    assert sent[1] == {"role": "user", "content": "Bonjour"}
+    assert sent[2] == {"role": "assistant", "content": "Où se trouve votre champ ?"}
+    assert "Tunis, bio." in sent[3]["content"]  # the new message comes after the history
+    assert all("this is not a conversation turn" not in m["content"] for m in sent if "content" in m)
+
+
 # ---------- scenarios ----------
 
 def test_spec_scenario_pontoise():

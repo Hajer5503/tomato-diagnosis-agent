@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7"]
 train = ["mlflow>=2.14"]
+demo = ["gradio>=4.44"]    # web interface: python -m tomato_agent.app
 
 [tool.setuptools.packages.find]
 where = ["src"]

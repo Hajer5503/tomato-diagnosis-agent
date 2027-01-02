@@ -34,15 +34,14 @@ def make_llm() -> tuple[openai.OpenAI, str]:
     return client, os.getenv("LLM_MODEL", DEFAULT_MODEL)
 
 
-async def diagnose(image: str, message: str, policy_file: str) -> tuple[str, Path]:
+async def diagnose(image: str, message: str, policy_file: str,
+                   history: list[dict] | None = None) -> tuple[str, Path]:
     llm, model = make_llm()
     thresholds = load_thresholds(policy_file)
     confusions = load_known_confusions()
-    if not confusions:
-        print("WARNING: no known confusions loaded (configs/known_confusions.yaml missing or empty).",
-              file=sys.stderr)
     async with connect_tools() as tools:
-        answer, trace = await run_agent(llm, model, tools, image, message, thresholds, confusions)
+        answer, trace = await run_agent(llm, model, tools, image, message, thresholds, confusions,
+                                        history=history)
     return answer, trace.save(TRACE_DIR)
 
 

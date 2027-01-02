@@ -19,8 +19,8 @@ runs/
 mlruns/
 logs/
 review_queue/
+reports/
 kb/chroma/
-mlflow.db
 
 # --- Tools ---
 .pytest_cache/
@@ -29,4 +29,3 @@ mlflow.db
 .DS_Store
 .vscode/
 .idea/
-data/processed/

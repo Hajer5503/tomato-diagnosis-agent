@@ -113,14 +113,29 @@ def _parse_json(text: str) -> dict:
         return {"status": "error", "error_type": "bad_output", "message": text[:200]}
 
 
+def clean_history(history: list[dict] | None) -> list[dict]:
+    """Keep only the plain text of earlier turns (user and assistant), in order."""
+    kept = []
+    for turn in history or []:
+        if turn.get("role") in ("user", "assistant") and isinstance(turn.get("content"), str):
+            kept.append({"role": turn["role"], "content": turn["content"]})
+    return kept
+
+
 async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message: str,
                     thresholds: Thresholds | None = None, known_confusions: dict | None = None,
-                    max_turns: int = MAX_TURNS) -> tuple[str, Trace]:
-    """Diagnose one photo. Returns (final answer in French, trace)."""
+                    max_turns: int = MAX_TURNS, history: list[dict] | None = None) -> tuple[str, Trace]:
+    """Diagnose one photo. Returns (final answer in French, trace).
+
+    `history` holds the earlier turns of the same conversation (the agent's questions and the
+    farmer's answers), so that a follow-up such as "Tunis, bio" is read in context.
+    """
     thresholds = thresholds or Thresholds()
     trace = Trace()
+    earlier = clean_history(history)
     trace.add("user_request", image_path=image_path, message=user_message, model=model,
-              thresholds=asdict(thresholds), known_confusions=known_confusions or {})
+              thresholds=asdict(thresholds), known_confusions=known_confusions or {},
+              history_turns=len(earlier))
 
     # ---- Turn 1, perception: done by code so the policy sees the exact numbers ----
     detection_text = await tools.call("detect_tomato_diseases", {"image_path": image_path})
@@ -133,6 +148,7 @@ async def run_agent(llm, model: str, tools: Tools, image_path: str, user_message
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
+        *earlier,
         {"role": "user", "content": f"{user_message}\n(Photo: {image_path})"},
         # The perception call is shown to the LLM as if it had made it itself.
         {"role": "assistant", "content": "Je commence par analyser la photo.", "tool_calls": [{
